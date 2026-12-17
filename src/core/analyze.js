@@ -12,7 +12,9 @@
     { id: 'google', name: 'Gmail', authserv: /^(mx\.google\.com|google\.com|gmail\.com)$/, host: /(^|\.)(google\.com|gmail\.com|googlemail\.com)$/ },
     { id: 'microsoft', name: 'Outlook / Microsoft 365', authserv: /(^|\.)(outlook\.com|microsoft\.com|office365\.com|hotmail\.com)$/, host: /(^|\.)(outlook\.com|office365\.com|microsoft\.com|hotmail\.com|exchangelabs\.com)$/, bareAuth: true },
     { id: 'yahoo', name: 'Yahoo / AOL', authserv: /(^|\.)(yahoo\.com|yahoo\.net|yahoodns\.net|aol\.com)$/, host: /(^|\.)(yahoo\.com|yahoo\.net|yahoodns\.net|aol\.com)$/ },
-    { id: 'apple', name: 'iCloud', authserv: /(^|\.)(icloud\.com|me\.com|apple\.com)$/, host: /(^|\.)(icloud\.com|me\.com|apple\.com)$/ },
+    { id: 'apple', name: 'iCloud', authserv: /(^|\.)(icloud\.com|me\.com|apple\.com)$/, host: /(^|\.)(icloud\.com|me\.com|apple\.com)$/,
+      // iCloud writes one Authentication-Results per method, each with its own authserv-id.
+      perMethod: { 'dmarc.icloud.com': 'dmarc', 'dkim-verifier.icloud.com': 'dkim', 'spf.icloud.com': 'spf' } },
     { id: 'proton', name: 'Proton Mail', authserv: /(^|\.)(protonmail\.ch|proton\.me|protonmail\.com)$/, host: /(^|\.)(protonmail\.ch|proton\.me|protonmail\.com)$/ },
     { id: 'fastmail', name: 'Fastmail', authserv: /(^|\.)(messagingengine\.com|fastmail\.com)$/, host: /(^|\.)(messagingengine\.com|fastmail\.com)$/ },
     { id: 'zoho', name: 'Zoho Mail', authserv: /(^|\.)zoho(mail)?\.(com|eu|in|jp|com\.au|com\.cn)$/, host: /(^|\.)zoho(mail)?\.(com|eu|in|jp|com\.au|com\.cn)$/ },
@@ -52,14 +54,25 @@
     let boundary = fields.length;
     let ingress = null;
     if (profile) {
-      for (const x of rec) {
-        const by = x.r.byHost.toLowerCase();
-        if (!by || isIp(by) || profile.host.test(by) || /^(localhost|127\.0\.0\.1)$/.test(by)) {
-          if (profile.host.test(by)) ingress = x;
-          continue;
+      // The ingress hop is the first one (from the top) where the provider received the
+      // email from a host that is not its own. Everything below the next Received header
+      // was written before the email reached the provider, so the sender controls it.
+      const internal = r => profile.host.test(r.fromHost.toLowerCase()) || profile.host.test(r.fromRdns);
+      const k = rec.findIndex(x => profile.host.test(x.r.byHost.toLowerCase()) && (x.r.fromHost || x.r.fromIp) && !internal(x.r));
+      if (k !== -1) {
+        ingress = rec[k];
+        boundary = k + 1 < rec.length ? rec[k + 1].i : fields.length;
+      } else {
+        // No external hop (for example an email between two accounts of the same provider).
+        for (const x of rec) {
+          const by = x.r.byHost.toLowerCase();
+          if (!by || isIp(by) || profile.host.test(by) || /^(localhost|127\.0\.0\.1)$/.test(by)) {
+            if (profile.host.test(by)) ingress = x;
+            continue;
+          }
+          boundary = x.i;
+          break;
         }
-        boundary = x.i;
-        break;
       }
     } else {
       // Unknown receiver: the first hop with a "from" clause is the entry point.
@@ -86,8 +99,21 @@
       if (i < region.boundary && matches) inside.push(ar);
       else if (profile && i >= region.boundary && id && profile.authserv.test(id)) outsideClaims.push(ar);
     });
+    // Use the provider's topmost header only. Another header lower down with the same
+    // authserv-id was there before the provider wrote its own (a forward, or a forgery),
+    // so its results are never mixed in, not even for methods the provider left out.
+    let used = [];
+    if (profile && profile.perMethod) {
+      for (const [id, method] of Object.entries(profile.perMethod)) {
+        const ar = inside.find(x => x.authservId === id);
+        if (ar) used.push({ authservId: id, results: ar.results.filter(r => r.method === method) });
+      }
+    } else if (inside.length) {
+      used = [inside[0]];
+    }
+    const ignored = inside.length - used.length;
     const topmost = method => {
-      for (const ar of inside) {
+      for (const ar of used) {
         const r = ar.results.filter(x => x.method === method);
         if (r.length) return { results: r, ar };
       }
@@ -100,14 +126,14 @@
     const arc = topmost('arc');
     return {
       anyAr,
-      used: inside.length > 0,
-      authservId: inside.length ? inside[0].authservId : '',
+      used: used.length > 0,
+      authservId: used.length ? used[0].authservId : '',
       spf: spf ? spf.results[0] : null,
       dkim: dkim ? dkim.results : [],
       dmarc: dmarc ? dmarc.results[0] : null,
       compauth: compauth ? compauth.results[0] : null,
       arc: arc ? arc.results[0] : null,
-      outsideClaims: outsideClaims.length,
+      outsideClaims: outsideClaims.length + Math.max(0, ignored),
     };
   }
 
@@ -159,7 +185,7 @@
     const msgIdF = P.first(fields, 'message-id');
     const dateF = P.first(fields, 'date');
     const subjectF = P.first(fields, 'subject');
-    const listContext = !!P.first(fields, 'list-id') || / via /i.test(from.name) ||
+    const listContext = !!P.first(fields, 'list-id') || / via /i.test(from.name.slice(0, 200)) ||
       (sender && fromDomain && sender.domain && !D.sameOrg(sender.domain, fromDomain) && !!P.first(fields, 'list-unsubscribe')) ||
       (auth.arc && auth.arc.result === 'pass');
 
@@ -218,12 +244,13 @@
     if (!fromFields.length || !from.address) add('from_missing', 'warn', {});
     if (fromFields.length > 1) add('from_duplicate', 'danger', { count: fromFields.length });
     else if (fromList.length > 1) add('from_multiple', 'warn', { count: fromList.length });
-    if (from.name && fromDomain) {
-      const shown = P.ADDR_RE.exec(from.name);
+    const shortName = from.name.slice(0, 200);
+    if (shortName && fromDomain) {
+      const shown = P.ADDR_RE.exec(shortName);
       if (shown && !D.sameOrg(P.domainOf(shown[0]), fromDomain)) {
         add('display_name_address', weakAuth ? 'danger' : 'warn', { shown: shown[0], real: from.address });
       } else if (!shown) {
-        const dn = /(?:^|[\s"'(<])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,})(?=$|[\s"')>:,])/i.exec(from.name);
+        const dn = /(?:^|[\s"'(<])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,})(?=$|[\s"')>:,])/i.exec(shortName);
         if (dn) {
           const cand = dn[1].toLowerCase();
           if (D.knownTld(cand) && !D.sameOrg(cand, fromDomain)) add('display_name_domain', weakAuth ? 'danger' : 'warn', { shown: cand, real: fromDomain });
@@ -231,7 +258,7 @@
       }
     }
     const brand = NS.brands && !findings.some(f => f.id === 'display_name_address' || f.id === 'display_name_domain')
-      ? NS.brands.brandMismatch(from.name, fromDomain) : '';
+      ? NS.brands.brandMismatch(shortName, fromDomain) : '';
     if (brand) add('brand_mismatch', weakAuth ? 'danger' : 'warn', { brand, domain: fromDomain });
     if (fromDomain) {
       const la = D.lookalike(fromDomain);

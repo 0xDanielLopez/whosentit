@@ -296,3 +296,41 @@ test('a forced provider that left no trace falls back to detection', () => {
   const r = WS.analyze(ms('pass action=none', 'pass', '100', 'NONE'), { source: 'provider', provider: 'google' });
   assert.equal(r.provider.id, 'microsoft');
 });
+
+test('a forged result the attacker put at the top of the message is not used', () => {
+  // No Received of their own: the fake header sits right under Gmail's real one.
+  const raw = gmail({ ar: 'spf=fail smtp.mailfrom=attacker.example; dmarc=fail (p=NONE) header.from=example.org' })
+    .replace('Received: from app01.internal', 'Authentication-Results: mx.google.com; arc=pass (i=1); dkim=pass header.i=@example.org\r\nReceived: from app01.internal');
+  const r = run(raw);
+  assert.equal(r.auth.arc, null);
+  assert.deepEqual(ids(r), ['dmarc_fail:warn', 'extra_ar:info']);
+});
+
+test('fake Received lines by the provider below the ingress do not extend its region', () => {
+  const r = run(gmail({
+    ar: 'spf=fail smtp.mailfrom=attacker.example; dkim=none',
+    below: [
+      'Received: from relay.attacker.example by mx.google.com with ESMTPS; Thu, 17 Dec 2026 09:11:00 +0000',
+      'Authentication-Results: mx.google.com; dmarc=pass header.from=example.org; arc=pass',
+    ],
+  }));
+  assert.equal(r.auth.dmarc, null);
+  assert.notEqual(r.level, 'ok');
+  assert.ok(ids(r).includes('extra_ar:info'));
+});
+
+test('brand on a cheap or unusual ending is not accepted as the brand', () => {
+  const r = run(gmail({ from: 'PayPal <service@paypal.tk>', ar: 'dkim=pass header.i=@paypal.tk; spf=pass smtp.mailfrom=paypal.tk; dmarc=pass (p=NONE) header.from=paypal.tk' }));
+  assert.deepEqual(ids(r), ['brand_mismatch:warn']);
+  const ok = run(gmail({ from: 'PayPal <service@paypal.de>', ar: 'dkim=pass header.i=@paypal.de; dmarc=pass header.from=paypal.de' }));
+  assert.deepEqual(ids(ok), []);
+});
+
+test('huge display names do not make the analysis slow', () => {
+  const big = 'a'.repeat(400000);
+  for (const from of [`"${big}" <x@example.org>`, `"${'a.'.repeat(200000)}" <x@example.org>`, `"${'@'.repeat(200000)}" <x@example.org>`]) {
+    const t0 = Date.now();
+    run(gmail({ from }));
+    assert.ok(Date.now() - t0 < 1500, 'took ' + (Date.now() - t0) + ' ms');
+  }
+});

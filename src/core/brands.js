@@ -96,22 +96,29 @@
     domains: new Set(domains),
   }));
 
+  const CC = new Set(['com', 'es', 'de', 'fr', 'it', 'pt', 'nl', 'be', 'at', 'ch', 'ie', 'se', 'dk', 'no', 'fi', 'pl', 'cz', 'gr',
+    'co.uk', 'ca', 'com.au', 'co.nz', 'com.mx', 'com.br', 'com.ar', 'cl', 'com.co', 'com.pe', 'co.jp', 'jp', 'in', 'co.in',
+    'sg', 'com.sg', 'hk', 'com.hk', 'tw', 'com.tw', 'ae', 'sa', 'com.sa', 'com.tr', 'co.za', 'us', 'eu']);
+
   // Returns the brand name the display name uses when the sender domain is not one of
   // that brand's domains, or ''.
   function brandMismatch(displayName, fromDomain) {
     if (!displayName || !fromDomain) return '';
     // "Someone via Google Groups" or "Someone (via LinkedIn)" names the service, not the sender.
-    const name = displayName.replace(/\(?\bvia\b.*$/i, '').replace(/\S+@\S+/g, ' ').trim();
+    const name = String(displayName).slice(0, 200).replace(/\(?\bvia\b.*$/i, '').replace(/\S+@\S+/g, ' ').trim();
     if (!name) return '';
     const D = NS.domains;
     const org = D.orgDomain(fromDomain);
     const free = D.isFreeMail(org);
     const firstLabel = org.split('.')[0];
+    // brand.<country domain> (paypal.es, amazon.co.uk) counts as the brand's own, but only
+    // for country domains of large markets: cheap or free endings are not accepted.
+    const cc = CC.has(org.slice(firstLabel.length + 1));
     for (const b of LIST) {
       const i = b.res.findIndex(re => re.test(name));
       if (i === -1) continue;
       if (!free && b.domains.has(org)) return '';
-      if (!free && b.keys.indexOf(firstLabel) !== -1) return '';
+      if (!free && cc && b.keys.indexOf(firstLabel) !== -1) return '';
       const m = b.res[i].exec(name);
       return m ? m[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}+]+$/gu, '') : b.names[i];
     }

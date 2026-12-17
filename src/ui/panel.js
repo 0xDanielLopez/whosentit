@@ -70,8 +70,10 @@ button.loading{opacity:.7;cursor:progress}
     return s.length > MAX_VALUE ? s.slice(0, MAX_VALUE) + '…' : s;
   }
 
-  function chipClass(method, result) {
-    if (result === 'pass') return 'ok';
+  // A pass only turns green when it is for the domain in From (aligned); a pass for
+  // another domain (an email service, a bounce domain) says nothing about the sender.
+  function chipClass(method, result, aligned) {
+    if (result === 'pass') return aligned === false ? '' : 'ok';
     if (result === 'fail') return method === 'dmarc' ? 'bad' : 'warn';
     if (result === 'softfail' || result === 'permerror' || result === 'temperror' || result === 'policy') return 'warn';
     return '';
@@ -80,9 +82,9 @@ button.loading{opacity:.7;cursor:progress}
   function chips(r) {
     const a = r.auth;
     const out = [];
-    if (a.spf) out.push(el('span', { class: 'chip ' + chipClass('spf', a.spf.result), text: t('chip_spf', { result: a.spf.result, domain: a.spf.domain || '?' }) }));
+    if (a.spf) out.push(el('span', { class: 'chip ' + chipClass('spf', a.spf.result, a.spf.aligned), text: t('chip_spf', { result: a.spf.result, domain: a.spf.domain || '?' }) }));
     const dk = a.dkim.find(s => s.result === 'pass' && s.aligned) || a.dkim.find(s => s.result === 'pass') || a.dkim[0];
-    if (dk) out.push(el('span', { class: 'chip ' + chipClass('dkim', dk.result), text: dk.d ? t('chip_dkim', { result: dk.result, domain: dk.d }) : t('chip_dkim_none', { result: dk.result }) }));
+    if (dk) out.push(el('span', { class: 'chip ' + chipClass('dkim', dk.result, dk.aligned), text: dk.d ? t('chip_dkim', { result: dk.result, domain: dk.d }) : t('chip_dkim_none', { result: dk.result }) }));
     if (a.dmarc) {
       const txt = t('chip_dmarc', { result: a.dmarc.result, domain: a.dmarc.domain || '?' }) + (a.dmarc.policy ? t('chip_policy', { p: a.dmarc.policy }) : '');
       out.push(el('span', { class: 'chip ' + chipClass('dmarc', a.dmarc.result), text: txt }));

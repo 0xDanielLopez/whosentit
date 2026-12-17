@@ -35,7 +35,8 @@
       if (m) fields.push({ name: m[1], lname: m[1].toLowerCase(), value: m[2], raw: line });
       else if (line.trim()) malformed++;
     }
-    for (const f of fields) f.value = f.value.replace(/\s+/g, ' ').trim();
+    // No legitimate header needs more than this; it also bounds the work of every regex.
+    for (const f of fields) f.value = f.value.slice(0, 32768).replace(/\s+/g, ' ').trim();
     return { fields, malformed, text: block };
   }
 
