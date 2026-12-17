@@ -24,6 +24,19 @@
     { id: 'yandex', name: 'Yandex Mail', authserv: /(^|\.)yandex\.(ru|net|com)$/, host: /(^|\.)yandex\.(ru|net|com)$/ },
   ];
 
+  // DKIM-style tag list ("i=2; a=rsa-sha256; d=example.org; ..."): exact tag names, first one wins.
+  function tagList(value) {
+    const out = {};
+    for (const part of String(value).slice(0, 4096).split(';')) {
+      const eq = part.indexOf('=');
+      if (eq === -1) continue;
+      const name = part.slice(0, eq).trim().toLowerCase();
+      if (name in out) out['#dup'] = '1';
+      else out[name] = part.slice(eq + 1).replace(/\s+/g, '');
+    }
+    return out;
+  }
+
   // Forwarding services whose ARC seal is taken at its word (organisational domains).
   const TRUSTED_SEALERS = new Set(['cloudflare-email.net', 'google.com', 'microsoft.com', 'outlook.com', 'icloud.com',
     'messagingengine.com', 'fastmail.com', 'yahoo.com', 'aol.com', 'zoho.com', 'zohomail.com', 'protonmail.ch', 'proton.me',
@@ -253,15 +266,21 @@
       const c = auth.arc.comment || '';
       const ci = /\bi=(\d+)/.exec(c);
       const want = ci ? +ci[1] : -1;
-      let best = -1;
+      let best = -1, bad = false;
+      const seen = new Set();
       for (const f of P.all(fields, 'arc-seal')) {
-        const i = +((/\bi\s*=\s*(\d+)/.exec(f.value) || [])[1] || 0);
-        const d = ((/\bd\s*=\s*([^;\s]+)/.exec(f.value) || [])[1] || '').toLowerCase();
+        const tags = tagList(f.value);
+        const i = /^\d{1,3}$/.test(tags.i || '') ? +tags.i : 0;
+        const d = (tags.d || '').toLowerCase();
+        // A repeated tag or a repeated instance number makes the chain unreadable.
+        if (tags['#dup'] || seen.has(i)) bad = true;
+        seen.add(i);
         if (!d) continue;
-        if (want !== -1) { if (i === want) { sealer = d; break; } continue; }
+        if (want !== -1) { if (i === want) sealer = d; continue; }
         if (region.profile && region.profile.host.test(d)) continue;
         if (i > best) { best = i; sealer = d; }
       }
+      if (bad) sealer = '';
       // An unknown sealer can write any result; a known forwarding service writes what it saw.
       const cdm = /\bdmarc=(\w+)/.exec(c);
       const cfd = /\bfromdomain=([^\s;)]+)/.exec(c);

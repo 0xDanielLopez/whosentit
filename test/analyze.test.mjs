@@ -440,3 +440,23 @@ test('a known forwarder that saw DMARC fail, or another domain, is not trusted',
   const other = run(gmail({ ar: FWD_AR.replace('fromdomain=example.org', 'fromdomain=evil.example'), below: seals('cloudflare-email.net') }));
   assert.deepEqual(ids(other), ['dmarc_fail_list:warn']);
 });
+
+test('a sealer name hidden inside another tag of the ARC-Seal is not read', () => {
+  const forged = ['ARC-Seal: i=2; cv=pass; z=d=cloudflare-email.net; d=forwarder.example; s=arc; b=x'];
+  const r = run(gmail({ ar: FWD_AR, below: forged }));
+  assert.deepEqual(ids(r), ['dmarc_fail_list:warn']);
+  assert.equal(r.findings[0].params.sealer, 'forwarder.example');
+});
+
+test('an internationalised From and its xn-- form, in any case, are the same domain', () => {
+  const r = run(gmail({ from: 'Tienda <hola@españa.example>', ar: 'dkim=pass header.i=@XN--ESPAA-RTA.example; spf=pass smtp.mailfrom=xn--espaa-rta.example; dmarc=pass (p=NONE) header.from=XN--ESPAA-RTA.EXAMPLE' }));
+  assert.ok(!ids(r).includes('from_auth_mismatch:danger'), ids(r).join());
+  assert.ok(!ids(r).some(x => x.startsWith('not_aligned')), ids(r).join());
+});
+
+test('repeated ARC-Seal tags or instance numbers are not trusted', () => {
+  const dupTag = run(gmail({ ar: FWD_AR, below: ['ARC-Seal: i=2; d=cloudflare-email.net; d=forwarder.example; cv=pass; b=x'] }));
+  assert.deepEqual(ids(dupTag), ['dmarc_fail_list:warn']);
+  const dupI = run(gmail({ ar: FWD_AR, below: ['ARC-Seal: i=2; d=cloudflare-email.net; cv=pass; b=x', 'ARC-Seal: i=2; d=forwarder.example; cv=pass; b=x'] }));
+  assert.deepEqual(ids(dupI), ['dmarc_fail_list:warn']);
+});
