@@ -124,5 +124,11 @@
     return '';
   }
 
-  NS.brands = { brandMismatch, LIST };
+  // True when the organisational domain is <name>.<large-market country ending>.
+  function isCountryEnding(org) {
+    const i = String(org || '').indexOf('.');
+    return i > 0 && CC.has(org.slice(i + 1));
+  }
+
+  NS.brands = { brandMismatch, isCountryEnding, LIST };
 })(globalThis.WhoSentIt = globalThis.WhoSentIt || {});

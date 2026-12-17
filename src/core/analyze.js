@@ -24,6 +24,8 @@
     { id: 'yandex', name: 'Yandex Mail', authserv: /(^|\.)yandex\.(ru|net|com)$/, host: /(^|\.)yandex\.(ru|net|com)$/ },
   ];
 
+  // Product names that look like domains.
+  const PRODUCT_NAMES = new Set(['asp.net', 'vb.net', 'ado.net', 'dot.net', 'node.js', 'vue.js', 'next.js', 'three.js']);
   const STRICT_POLICIES = ['reject', 'quarantine'];
   const MS_STRICT_ACTIONS = ['reject', 'oreject', 'quarantine', 'oquarantine'];
 
@@ -274,9 +276,10 @@
         const dn = /(?:^|[\s"'(<])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,})(?=$|[\s"')>:,])/i.exec(shortName);
         if (dn) {
           const cand = dn[1].toLowerCase();
-          const own = cand.split('.')[0] === D.orgDomain(fromDomain).split('.')[0]; // amazon.com vs amazon.es
-          const product = dn[1] === dn[1].toUpperCase(); // ASP.NET, VB.NET
-          if (D.knownTld(cand) && !own && !product && !D.sameOrg(cand, fromDomain)) add('display_name_domain', weakAuth ? 'danger' : 'warn', { shown: cand, real: fromDomain });
+          // Same name on a large-market country domain (Amazon.com from amazon.es).
+          const fromOrg = D.orgDomain(fromDomain);
+          const own = cand.split('.')[0] === fromOrg.split('.')[0] && !!NS.brands && NS.brands.isCountryEnding(fromOrg);
+          if (D.knownTld(cand) && !own && !PRODUCT_NAMES.has(cand) && !D.sameOrg(cand, fromDomain)) add('display_name_domain', weakAuth ? 'danger' : 'warn', { shown: cand, real: fromDomain });
         }
       }
     }

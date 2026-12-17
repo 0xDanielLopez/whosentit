@@ -406,3 +406,10 @@ test('a domain with thousands of labels does not slow the analysis', () => {
   run(gmail({ extra: ['Reply-To: x@' + 'b.'.repeat(15000) + 'com'] }));
   assert.ok(Date.now() - t0 < 1500);
 });
+
+test('upper case or a cheap ending does not hide a domain in the display name', () => {
+  for (const [from, d] of [['PAYPAL.COM <x@evil.example>', 'evil.example'], ['Acme.com Billing <x@acme.tk>', 'acme.tk']]) {
+    const r = run(gmail({ from, ar: `dkim=pass header.i=@${d}; dmarc=pass header.from=${d}` }));
+    assert.ok(ids(r).includes('display_name_domain:warn'), from);
+  }
+});
