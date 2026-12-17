@@ -1,0 +1,8 @@
+{
+  "appName": {
+    "message": "Who Sent It - vérificateur d’en-têtes"
+  },
+  "appDesc": {
+    "message": "Un bouton affiche les en-têtes d’un e-mail : SPF, DKIM, DMARC, son trajet et les alertes. Rien ne quitte votre navigateur."
+  }
+}

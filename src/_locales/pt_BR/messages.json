@@ -1,0 +1,8 @@
+{
+  "appName": {
+    "message": "Who Sent It - verificador de cabeçalhos"
+  },
+  "appDesc": {
+    "message": "Um botão mostra os cabeçalhos de um e-mail: SPF, DKIM, DMARC, o caminho e os avisos. Nada sai do seu navegador."
+  }
+}

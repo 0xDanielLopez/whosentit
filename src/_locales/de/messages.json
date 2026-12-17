@@ -1,0 +1,8 @@
+{
+  "appName": {
+    "message": "Who Sent It - E-Mail-Header-Prüfer"
+  },
+  "appDesc": {
+    "message": "Ein Button zeigt E-Mail-Header: SPF, DKIM, DMARC, den Weg und Warnungen bei Auffälligkeiten. Nichts verlässt deinen Browser."
+  }
+}

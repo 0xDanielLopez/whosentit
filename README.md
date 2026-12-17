@@ -9,7 +9,7 @@ A browser extension that shows the headers of an email with one button, and tell
 - **Warnings** when something is off: the domain in From is not authenticated, the display name shows another address or a brand that is not the sender, replies go to a free email account, the domain mixes alphabets, there are two From headers, and more (list below).
 - **Nothing leaves your browser.** No servers, no analytics, no lookups. In Gmail it reads the same data as "Show original", from Gmail itself.
 
-In English and Spanish (it follows the browser; you can change it in the extension menu).
+In English, Spanish, French, German, Italian and Portuguese (it follows the browser; you can change it in the extension menu). The French, German, Italian and Portuguese texts are machine-assisted: corrections are welcome in the issues.
 
 ## Where it works
 

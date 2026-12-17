@@ -9,7 +9,7 @@ Extensión de navegador que enseña las cabeceras de un correo con un botón y t
 - **Avisos** si algo no cuadra: nada autentica el dominio del From, el nombre visible muestra otra dirección o una marca que no es la del remitente, las respuestas van a una cuenta gratuita, el dominio mezcla alfabetos, hay dos cabeceras From, y más (lista abajo).
 - **Nada sale de tu navegador.** Sin servidores, sin analítica, sin consultas. En Gmail lee lo mismo que «Mostrar original», del propio Gmail.
 
-En español e inglés (sigue al navegador; se puede cambiar en el menú de la extensión).
+En español, inglés, francés, alemán, italiano y portugués (sigue al navegador; se puede cambiar en el menú de la extensión). Los textos en francés, alemán, italiano y portugués están hechos con ayuda de traducción automática: las correcciones son bienvenidas en las issues.
 
 ## Dónde funciona
 

@@ -1,0 +1,8 @@
+{
+  "appName": {
+    "message": "Who Sent It - controllo intestazioni email"
+  },
+  "appDesc": {
+    "message": "Un pulsante mostra le intestazioni di un’email: SPF, DKIM, DMARC, il percorso e gli avvisi. Nulla esce dal tuo browser."
+  }
+}
