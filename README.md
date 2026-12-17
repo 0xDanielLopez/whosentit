@@ -30,7 +30,7 @@ Not in the browser stores yet. To try it now:
 
 1. Download the code (`Code > Download ZIP`) and unzip it, or clone the repo.
 2. Chrome, Edge or Brave: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the `src` folder.
-3. Firefox: run `npm run build`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and pick `dist/firefox/manifest.json`.
+3. Firefox: run `npm run build`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and pick `dist/firefox/manifest.json`. The Firefox build passes `web-ext lint`, but I have not tested it in Firefox yet.
 
 ## What it checks
 
@@ -39,18 +39,21 @@ It does not re-verify signatures or query DNS: it reads what your provider wrote
 | Check | Level |
 |---|---|
 | DMARC fails and the domain asks to reject or quarantine | danger |
+| The provider authenticated another domain, not the one shown in From | danger |
 | DMARC fails (policy none) | warning |
 | Nothing authenticates the domain in From (no DMARC, and SPF and DKIM pass only for other domains) | warning |
 | Display name shows another address or domain | warning, danger if the domain is not authenticated |
 | Display name says a known brand, but the domain is not that brand's | warning, danger if the domain is not authenticated |
 | Two From headers | danger |
+| DMARC fails or nothing authenticates the From domain, but the email came through a forwarding chain (ARC) | warning, with the name of the forwarder |
+| Very long display name, or a header longer than 32 KB | warning |
 | From with several addresses, no Date, Date long after arrival | warning |
 | Replies go to a free email account (Gmail, Outlook...) from a company domain | warning |
 | Domain mixes alphabets or uses letters that look like Latin ones | warning |
 | Microsoft marked it as phishing or spoofing, or compauth fails | warning |
 | Replies go to another domain, sent on behalf of another domain, internationalised domain, no Message-ID | information |
 
-DMARC failures on mailing lists and forwards (List-Id, ARC) are only information, because lists often break DMARC.
+Forwarding and mailing lists often break DMARC. Anyone can add a forwarding chain (ARC), so a DMARC failure after a forward stays a warning. It is only information when a known forwarding service (Cloudflare Email Routing, Google, Microsoft, iCloud, Fastmail and a few more) sealed the chain and recorded that DMARC passed for the same domain before the forward. List-Id and similar headers are written by the sender, so they do not change anything.
 
 Only the **receiving provider's** results count. Authentication-Results headers that were already in the email when it arrived (someone can write them) are ignored and reported.
 

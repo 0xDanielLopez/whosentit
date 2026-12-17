@@ -24,6 +24,10 @@
     { id: 'yandex', name: 'Yandex Mail', authserv: /(^|\.)yandex\.(ru|net|com)$/, host: /(^|\.)yandex\.(ru|net|com)$/ },
   ];
 
+  // Forwarding services whose ARC seal is taken at its word (organisational domains).
+  const TRUSTED_SEALERS = new Set(['cloudflare-email.net', 'google.com', 'microsoft.com', 'outlook.com', 'icloud.com',
+    'messagingengine.com', 'fastmail.com', 'yahoo.com', 'aol.com', 'zoho.com', 'zohomail.com', 'protonmail.ch', 'proton.me',
+    'improvmx.com', 'forwardemail.net', 'simplelogin.co', 'duck.com', 'mailbox.org', 'posteo.de', 'gmx.net', 'web.de', 'groups.io']);
   // Product names that look like domains.
   const PRODUCT_NAMES = new Set(['asp.net', 'vb.net', 'ado.net', 'dot.net', 'node.js', 'vue.js', 'next.js', 'three.js']);
   const STRICT_POLICIES = ['reject', 'quarantine'];
@@ -241,15 +245,40 @@
       add('from_auth_mismatch', 'danger', { authDomain: dmarcDomain, shown: fromDomain });
       if (state === 'pass') state = 'unaligned';
     }
+    // Who sealed the forwarding chain. Gmail writes the instance it checked:
+    // "arc=pass (i=2 ... dmarc=pass fromdomain=example.org)". Without it, the highest
+    // ARC-Seal that is not the provider's own.
+    let sealer = '', trustedForward = false;
+    if (listContext) {
+      const c = auth.arc.comment || '';
+      const ci = /\bi=(\d+)/.exec(c);
+      const want = ci ? +ci[1] : -1;
+      let best = -1;
+      for (const f of P.all(fields, 'arc-seal')) {
+        const i = +((/\bi\s*=\s*(\d+)/.exec(f.value) || [])[1] || 0);
+        const d = ((/\bd\s*=\s*([^;\s]+)/.exec(f.value) || [])[1] || '').toLowerCase();
+        if (!d) continue;
+        if (want !== -1) { if (i === want) { sealer = d; break; } continue; }
+        if (region.profile && region.profile.host.test(d)) continue;
+        if (i > best) { best = i; sealer = d; }
+      }
+      // An unknown sealer can write any result; a known forwarding service writes what it saw.
+      const cdm = /\bdmarc=(\w+)/.exec(c);
+      const cfd = /\bfromdomain=([^\s;)]+)/.exec(c);
+      trustedForward = !!(sealer && TRUSTED_SEALERS.has(D.orgDomain(sealer)) && cdm && cdm[1].toLowerCase() === 'pass' &&
+        cfd && fromDomain && D.sameOrg(cfd[1].toLowerCase(), fromDomain));
+    }
     if (dm === 'fail') {
-      // ARC can be sealed by anyone: with a strict policy it stays a warning.
-      if (listContext) add('dmarc_fail_list', strictPolicy ? 'warn' : 'info', { domain: dmarcDomain });
+      // ARC can be sealed by anyone: on its own it lowers danger to a warning, never further.
+      if (trustedForward) add('dmarc_fail_forward', 'info', { domain: dmarcDomain, sealer });
+      else if (listContext) add('dmarc_fail_list', 'warn', { domain: dmarcDomain, sealer: sealer || '?' });
       else if (strictPolicy) add('dmarc_fail_policy', 'danger', { domain: dmarcDomain, policy: (policy || msAction).toUpperCase() });
       else add('dmarc_fail', 'warn', { domain: dmarcDomain });
     } else if (ca === 'fail' && state === 'fail') {
-      add('ms_compauth_fail', listContext ? 'info' : 'warn', { reason: auth.compauth.props.reason || '' });
+      add('ms_compauth_fail', 'warn', { reason: auth.compauth.props.reason || '' });
     } else if (state === 'unaligned' && fromDomain) {
-      add(listContext ? 'not_aligned_list' : 'not_aligned', listContext ? 'info' : 'warn', { domain: fromDomain });
+      if (trustedForward) add('dmarc_fail_forward', 'info', { domain: fromDomain, sealer });
+      else add(listContext ? 'not_aligned_list' : 'not_aligned', 'warn', { domain: fromDomain, sealer: sealer || '?' });
     }
     if (!auth.anyAr) {
       add(region.received.length ? 'no_auth' : 'no_auth_own', 'info', {});

@@ -252,7 +252,7 @@
   }
 
   try {
-    chrome.storage.sync.get({ auto: true, lang: 'auto' }, s => {
+    chrome.storage.local.get({ auto: true, lang: 'auto' }, s => {
       applySettings(s || {});
       start();
     });

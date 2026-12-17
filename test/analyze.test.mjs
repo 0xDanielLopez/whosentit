@@ -81,11 +81,16 @@ test('a List-Id, Sender or "via" written by the sender does not soften a DMARC f
   assert.equal(r.level, 'danger');
 });
 
-test("the provider's ARC pass softens a DMARC fail: warning with a strict policy, information without", () => {
-  const strict = run(gmail({ ar: 'arc=pass (i=1 spf=pass spfdomain=example.org dkim=pass dkdomain=example.org dmarc=pass fromdomain=example.org); spf=fail smtp.mailfrom=forwarder.example; dmarc=fail (p=REJECT) header.from=example.org' }));
+test("the provider's ARC pass lowers a DMARC fail to a warning, never further, and names the sealer", () => {
+  const strict = run(gmail({
+    ar: 'arc=pass (i=1 spf=pass spfdomain=example.org dkim=pass dkdomain=example.org dmarc=pass fromdomain=example.org); spf=fail smtp.mailfrom=forwarder.example; dmarc=fail (p=REJECT) header.from=example.org',
+    below: ['ARC-Seal: i=1; a=rsa-sha256; t=1; cv=none; d=forwarder.example; s=arc; b=xyz'],
+  }));
   assert.deepEqual(ids(strict), ['dmarc_fail_list:warn']);
+  assert.equal(strict.findings[0].params.sealer, 'forwarder.example');
   const loose = run(gmail({ ar: 'arc=pass (i=1); spf=fail smtp.mailfrom=forwarder.example; dmarc=fail (p=NONE) header.from=example.org' }));
-  assert.deepEqual(ids(loose), ['dmarc_fail_list:info']);
+  assert.deepEqual(ids(loose), ['dmarc_fail_list:warn']);
+  assert.equal(loose.level, 'warn');
 });
 
 test('nothing aligned and no DMARC result is a warning', () => {
@@ -412,4 +417,26 @@ test('upper case or a cheap ending does not hide a domain in the display name', 
     const r = run(gmail({ from, ar: `dkim=pass header.i=@${d}; dmarc=pass header.from=${d}` }));
     assert.ok(ids(r).includes('display_name_domain:warn'), from);
   }
+});
+
+const FWD_AR = 'dkim=pass header.i=@cloudflare-email.net; arc=pass (i=2 spf=pass spfdomain=example.org dkim=pass dkdomain=example.org dmarc=pass fromdomain=example.org); spf=pass smtp.mailfrom=bounce@phishunt.example; dmarc=fail (p=NONE) header.from=example.org';
+const seals = d => ['ARC-Seal: i=3; a=rsa-sha256; t=1; cv=pass; d=google.com; s=arc-20240605; b=x', `ARC-Seal: i=2; a=rsa-sha256; t=1; cv=pass; d=${d}; s=arc; b=x`, 'ARC-Seal: i=1; a=rsa-sha256; t=1; cv=none; d=google.com; s=arc-20240605; b=x'];
+
+test('a known forwarder that saw DMARC pass makes a forwarded DMARC fail information only', () => {
+  const r = run(gmail({ ar: FWD_AR, below: seals('cloudflare-email.net') }));
+  assert.deepEqual(ids(r), ['dmarc_fail_forward:info']);
+  assert.equal(r.findings[0].params.sealer, 'cloudflare-email.net');
+});
+
+test('an unknown forwarder stays a warning even when it says DMARC passed', () => {
+  const r = run(gmail({ ar: FWD_AR, below: seals('forwarder.example') }));
+  assert.deepEqual(ids(r), ['dmarc_fail_list:warn']);
+  assert.equal(r.findings[0].params.sealer, 'forwarder.example');
+});
+
+test('a known forwarder that saw DMARC fail, or another domain, is not trusted', () => {
+  const failed = run(gmail({ ar: FWD_AR.replace('dmarc=pass fromdomain', 'dmarc=fail fromdomain'), below: seals('cloudflare-email.net') }));
+  assert.deepEqual(ids(failed), ['dmarc_fail_list:warn']);
+  const other = run(gmail({ ar: FWD_AR.replace('fromdomain=example.org', 'fromdomain=evil.example'), below: seals('cloudflare-email.net') }));
+  assert.deepEqual(ids(other), ['dmarc_fail_list:warn']);
 });

@@ -53,5 +53,5 @@
     });
   }
 
-  try { chrome.storage.sync.get({ lang: 'auto' }, init); } catch (e) { init({ lang: 'auto' }); }
+  try { chrome.storage.local.get({ lang: 'auto' }, init); } catch (e) { init({ lang: 'auto' }); }
 })(globalThis.WhoSentIt = globalThis.WhoSentIt || {});

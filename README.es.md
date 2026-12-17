@@ -30,13 +30,15 @@ Aún no está en las tiendas. Para probarla ya:
 
 1. Descarga el código (`Code > Download ZIP`) y descomprímelo, o clona el repo.
 2. Chrome, Edge o Brave: abre `chrome://extensions`, activa **Modo de desarrollador**, pulsa **Cargar descomprimida** y elige la carpeta `src`.
-3. Firefox: ejecuta `npm run build`, abre `about:debugging#/runtime/this-firefox`, pulsa **Cargar complemento temporal** y elige `dist/firefox/manifest.json`.
+3. Firefox: ejecuta `npm run build`, abre `about:debugging#/runtime/this-firefox`, pulsa **Cargar complemento temporal** y elige `dist/firefox/manifest.json`. La versión de Firefox pasa `web-ext lint`, pero aún no la he probado en Firefox.
 
 ## Qué revisa
 
 No vuelve a verificar firmas ni consulta DNS: lee lo que tu proveedor escribió en las cabeceras y compara unos campos con otros. La tabla completa de avisos está en el [README en inglés](README.md#what-it-checks).
 
 Solo cuentan los resultados del **proveedor que recibió el correo**. Las cabeceras Authentication-Results que ya venían en el correo (cualquiera puede escribirlas) se ignoran y se avisa de ellas.
+
+Los reenvíos y las listas de correo suelen romper DMARC. Cualquiera puede añadir una cadena de reenvío (ARC), así que un DMARC fallido tras un reenvío sigue siendo un aviso. Solo baja a información si la cadena la selló un servicio de reenvío conocido (Cloudflare Email Routing, Google, Microsoft, iCloud, Fastmail y pocos más) y ese servicio anotó que DMARC pasaba para el mismo dominio antes del reenvío. List-Id y cabeceras parecidas las escribe el remitente, así que no cambian nada.
 
 ## Licencia
 
