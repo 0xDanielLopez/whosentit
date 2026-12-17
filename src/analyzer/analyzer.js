@@ -29,8 +29,10 @@
   }
 
   async function readFile(file) {
+    $('file').value = ''; // the same file can be opened again
     if (!file) return;
-    const text = await file.slice(0, MAX_FILE).text();
+    let text = '';
+    try { text = await file.slice(0, MAX_FILE).text(); } catch (e) { $('msg').textContent = t('an_empty'); return; }
     $('raw').value = text.slice(0, 200000);
     show(text);
   }
@@ -39,12 +41,13 @@
     NS.i18n.setLang(s.lang);
     paint();
     $('go').addEventListener('click', () => show($('raw').value));
-    $('clear').addEventListener('click', () => { $('raw').value = ''; $('msg').textContent = ''; if (host) { host.remove(); host = null; } $('raw').focus(); });
+    $('clear').addEventListener('click', () => { $('raw').value = ''; $('file').value = ''; $('msg').textContent = ''; if (host) { host.remove(); host = null; } $('raw').focus(); });
     $('file').addEventListener('change', e => readFile(e.target.files[0]));
+    // A file dropped anywhere on the page is read; the browser never opens it.
     const ta = $('raw');
-    ta.addEventListener('dragover', e => { e.preventDefault(); ta.classList.add('drag'); });
-    ta.addEventListener('dragleave', () => ta.classList.remove('drag'));
-    ta.addEventListener('drop', e => {
+    document.addEventListener('dragover', e => { e.preventDefault(); ta.classList.add('drag'); });
+    document.addEventListener('dragleave', e => { if (!e.relatedTarget) ta.classList.remove('drag'); });
+    document.addEventListener('drop', e => {
       ta.classList.remove('drag');
       if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); readFile(e.dataTransfer.files[0]); }
     });

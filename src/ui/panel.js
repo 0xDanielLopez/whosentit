@@ -140,7 +140,8 @@ button.loading{opacity:.7;cursor:progress}
       return wrap;
     }
     const ol = el('ol');
-    for (const h of r.hops) {
+    const MAX_HOPS = 60;
+    for (const h of r.hops.slice(0, MAX_HOPS)) {
       let src = h.fromHost || '?';
       if (h.fromIp && h.fromIp !== h.fromHost) src += ' [' + h.fromIp + ']';
       const li = el('li', null, [clip(src + ' → ' + (h.byHost || '?')) + ' ']);
@@ -149,6 +150,7 @@ button.loading{opacity:.7;cursor:progress}
       ol.appendChild(li);
     }
     wrap.appendChild(ol);
+    if (r.hops.length > MAX_HOPS) wrap.appendChild(el('p', { class: 'note', text: '… +' + (r.hops.length - MAX_HOPS) }));
     return wrap;
   }
 
@@ -221,39 +223,46 @@ button.loading{opacity:.7;cursor:progress}
   }
 
   // Button text, colour and tooltip for a state: idle, loading, error or an analysis result.
+  // Icon in its own span, hidden from screen readers; the label and the state are text.
+  function label(btn, icon, text) {
+    btn.textContent = '';
+    btn.appendChild(el('span', { 'aria-hidden': 'true', text: icon + ' ' }));
+    btn.appendChild(document.createTextNode(text));
+  }
+
   function setButton(btn, state, r) {
     btn.className = '';
     btn.removeAttribute('aria-busy');
     if (state === 'loading') {
       btn.className = 'loading';
       btn.setAttribute('aria-busy', 'true');
-      btn.textContent = '… ' + t('btn');
+      label(btn, '…', t('btn'));
       btn.title = t('btn_loading');
       return;
     }
     if (state === 'error') {
-      btn.textContent = '🔍 ' + t('btn');
+      label(btn, '🔍', t('btn'));
       btn.title = t('btn_error');
       return;
     }
     if (state === 'result' && r) {
       if (r.level === 'danger' || r.level === 'warn') {
         btn.className = r.level;
-        btn.textContent = (r.level === 'danger' ? '⛔ ' : '⚠️ ') + t('btn') + ' · ' + r.count;
+        label(btn, r.level === 'danger' ? '⛔' : '⚠️', t('btn') + ' · ' + r.count);
         btn.title = t('btn_warn');
         return;
       }
       if (r.level === 'ok') {
         btn.className = 'ok';
-        btn.textContent = '✓ ' + t('btn');
+        label(btn, '✓', t('btn'));
         btn.title = t('btn_ok');
         return;
       }
-      btn.textContent = '🔍 ' + t('btn');
+      label(btn, '🔍', t('btn'));
       btn.title = t('btn_neutral');
       return;
     }
-    btn.textContent = '🔍 ' + t('btn');
+    label(btn, '🔍', t('btn'));
     btn.title = t('btn_title');
   }
 
