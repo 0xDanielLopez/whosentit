@@ -1,0 +1,4 @@
+{
+  "appName": { "message": "Who Sent It - revisa las cabeceras del correo" },
+  "appDesc": { "message": "Un botón muestra las cabeceras de un correo: SPF, DKIM, DMARC, su recorrido y avisos si algo no cuadra. Nada sale de tu navegador." }
+}

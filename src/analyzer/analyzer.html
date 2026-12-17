@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who Sent It</title>
+<link rel="stylesheet" href="../pages/common.css">
+<style>
+main{max-width:1040px;margin:0 auto;padding:28px 16px 64px}
+textarea{width:100%;min-height:220px;font:13px/1.5 "Roboto Mono",Consolas,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink);resize:vertical}
+textarea.drag{outline:2px dashed var(--acc)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0 18px}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+label.file{border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:36px;display:inline-flex;align-items:center;cursor:pointer;background:var(--card)}
+details{margin:0 0 16px}
+details ul{margin:6px 0 0;padding-left:20px}
+#msg{color:#b3261e}
+</style>
+</head>
+<body>
+<main>
+<h1 data-t="an_title"></h1>
+<p class="soft" data-t="an_intro"></p>
+<details><summary data-t="an_how"></summary><ul>
+<li data-t="an_how_gmail"></li><li data-t="an_how_outlook"></li><li data-t="an_how_yahoo"></li><li data-t="an_how_apple"></li><li data-t="an_how_thunderbird"></li>
+</ul></details>
+<label for="raw" class="soft" data-t="an_paste"></label>
+<textarea id="raw" spellcheck="false" autocomplete="off"></textarea>
+<div class="bar">
+<button id="go" class="primary" type="button" data-t="an_go"></button>
+<label class="file"><input type="file" id="file" accept=".eml,.txt,message/rfc822"><span data-t="an_file"></span></label>
+<button id="clear" type="button" data-t="an_clear"></button>
+<span id="msg" role="status"></span>
+</div>
+<div id="out"></div>
+<p class="soft" data-t="ui_privacy"></p>
+</main>
+<script src="../core/psl-data.js"></script>
+<script src="../core/parse.js"></script>
+<script src="../core/domains.js"></script>
+<script src="../core/brands.js"></script>
+<script src="../core/analyze.js"></script>
+<script src="../core/i18n.js"></script>
+<script src="../ui/panel.js"></script>
+<script src="analyzer.js"></script>
+</body>
+</html>

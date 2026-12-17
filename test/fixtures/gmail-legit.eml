@@ -1,0 +1,39 @@
+Delivered-To: reader@example.net
+Received: by 2002:a05:6a10:8c4e:b0:64d:af8b:c010 with SMTP id fb14csp2817384pxb;
+        Wed, 16 Dec 2026 22:24:02 -0800 (PST)
+X-Received: by 2002:a05:6214:2b0a:b0:6d4:1f2a:1b2 with SMTP id jx10mr1234567qvb.12.1797488642123;
+        Wed, 16 Dec 2026 22:24:02 -0800 (PST)
+ARC-Seal: i=1; a=rsa-sha256; t=1797488642; cv=none; d=google.com; s=arc-20240605; b=AAAA
+ARC-Message-Signature: i=1; a=rsa-sha256; c=relaxed/relaxed; d=google.com; s=arc-20240605; h=to:from; bh=BBBB; b=CCCC
+ARC-Authentication-Results: i=1; mx.google.com;
+       dkim=pass header.i=@registry.example header.s=mail header.b=abc123;
+       spf=pass (google.com: domain of no-reply@registry.example designates 2001:db8:2d0:201::1:81 as permitted sender) smtp.mailfrom=no-reply@registry.example;
+       dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=registry.example
+Return-Path: <no-reply@registry.example>
+Received: from smtp.lax.registry.example (smtp.lax.registry.example. [2001:db8:2d0:201::1:81])
+        by mx.google.com with ESMTPS id 6a1803df08f44-6d4243b4d1csi1234567qvb.123.2026.12.16.22.24.02
+        for <reader@example.net>
+        (version=TLS1_3 cipher=TLS_AES_256_GCM_SHA384 bits=256/256);
+        Wed, 16 Dec 2026 22:24:02 -0800 (PST)
+Received-SPF: pass (google.com: domain of no-reply@registry.example designates 2001:db8:2d0:201::1:81 as permitted sender) client-ip=2001:db8:2d0:201::1:81;
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@registry.example header.s=mail header.b=abc123;
+       spf=pass (google.com: domain of no-reply@registry.example designates 2001:db8:2d0:201::1:81 as permitted sender) smtp.mailfrom=no-reply@registry.example;
+       dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=registry.example
+Received: from postfix-container.registry.example (unknown [10.0.0.12])
+	by smtp.lax.registry.example (Postfix) with ESMTP id 4dXyZ12abcz1
+	for <reader@example.net>; Thu, 17 Dec 2026 06:24:01 +0000 (UTC)
+DKIM-Filter: OpenDKIM Filter v2.11.0 smtp.lax.registry.example 4dXyZ12abcz1
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/simple; d=registry.example; s=mail; t=1797488641; bh=x; h=Date:From:To:Subject; b=abc123
+Received: from app-backend-7d9f (localhost [127.0.0.1])
+	by postfix-container.registry.example (Postfix) with ESMTP id 1A2B3C
+	for <reader@example.net>; Thu, 17 Dec 2026 06:24:01 +0000 (UTC)
+Date: Thu, 17 Dec 2026 06:24:01 +0000 (UTC)
+From: no-reply@registry.example
+To: reader@example.net
+Message-ID: <20261217062401.4821.917@x@app-backend-7d9f.registry.example>
+Subject: Access approved
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+
+Body text.

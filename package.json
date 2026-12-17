@@ -1,0 +1,14 @@
+{
+  "name": "whosentit",
+  "version": "0.1.0",
+  "description": "Browser extension that shows and checks the headers of an email: SPF, DKIM, DMARC, the path and the signs that something does not add up.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "psl:download": "curl -fsSL -o data/public_suffix_list.dat https://publicsuffix.org/list/public_suffix_list.dat && node scripts/update-psl.mjs",
+    "lint:firefox": "npx --yes web-ext@8 lint --source-dir dist/firefox"
+  }
+}

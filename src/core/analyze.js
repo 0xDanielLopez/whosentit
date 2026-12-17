@@ -1,0 +1,315 @@
+// Who Sent It - header analysis: what the receiving provider reported, the path of the
+// message and the signs that something does not add up. It never re-verifies anything:
+// it reads what the receiving server wrote and compares fields with each other.
+(function (NS) {
+  'use strict';
+  const P = NS.parse;
+  const D = NS.domains;
+
+  // Receiving providers whose own headers we can recognise.
+  // authserv: authserv-id of their Authentication-Results; host: their MTA host names.
+  const PROFILES = [
+    { id: 'google', name: 'Gmail', authserv: /^(mx\.google\.com|google\.com|gmail\.com)$/, host: /(^|\.)(google\.com|gmail\.com|googlemail\.com)$/ },
+    { id: 'microsoft', name: 'Outlook / Microsoft 365', authserv: /(^|\.)(outlook\.com|microsoft\.com|office365\.com|hotmail\.com)$/, host: /(^|\.)(outlook\.com|office365\.com|microsoft\.com|hotmail\.com|exchangelabs\.com)$/, bareAuth: true },
+    { id: 'yahoo', name: 'Yahoo / AOL', authserv: /(^|\.)(yahoo\.com|yahoo\.net|yahoodns\.net|aol\.com)$/, host: /(^|\.)(yahoo\.com|yahoo\.net|yahoodns\.net|aol\.com)$/ },
+    { id: 'apple', name: 'iCloud', authserv: /(^|\.)(icloud\.com|me\.com|apple\.com)$/, host: /(^|\.)(icloud\.com|me\.com|apple\.com)$/ },
+    { id: 'proton', name: 'Proton Mail', authserv: /(^|\.)(protonmail\.ch|proton\.me|protonmail\.com)$/, host: /(^|\.)(protonmail\.ch|proton\.me|protonmail\.com)$/ },
+    { id: 'fastmail', name: 'Fastmail', authserv: /(^|\.)(messagingengine\.com|fastmail\.com)$/, host: /(^|\.)(messagingengine\.com|fastmail\.com)$/ },
+    { id: 'zoho', name: 'Zoho Mail', authserv: /(^|\.)zoho(mail)?\.(com|eu|in|jp|com\.au|com\.cn)$/, host: /(^|\.)zoho(mail)?\.(com|eu|in|jp|com\.au|com\.cn)$/ },
+    { id: 'gmx', name: 'GMX / WEB.DE / mail.com', authserv: /(^|\.)(gmx\.(net|com|de)|web\.de|mail\.com|kundenserver\.de)$/, host: /(^|\.)(gmx\.(net|com|de)|web\.de|mail\.com|kundenserver\.de)$/ },
+    { id: 'yandex', name: 'Yandex Mail', authserv: /(^|\.)yandex\.(ru|net|com)$/, host: /(^|\.)yandex\.(ru|net|com)$/ },
+  ];
+
+  const STRICT_POLICIES = ['reject', 'quarantine'];
+  const MS_STRICT_ACTIONS = ['reject', 'oreject', 'quarantine', 'oquarantine'];
+
+  function isIp(h) {
+    return /^[0-9.]+$/.test(h) || /^[0-9a-f:]+$/i.test(h) && h.indexOf(':') !== -1;
+  }
+
+  function profileForHost(host) {
+    host = String(host || '').toLowerCase();
+    return PROFILES.find(p => p.host.test(host)) || null;
+  }
+
+  function addrDomain(addr) {
+    return P.domainOf(addr || '');
+  }
+
+  // Finds the receiving provider and the part of the header stack that it wrote.
+  // Fields above the first Received written by somebody else belong to the receiver.
+  function receiverRegion(fields, forcedProfile) {
+    const rec = [];
+    fields.forEach((f, i) => { if (f.lname === 'received') rec.push({ i, r: P.parseReceived(f.value) }); });
+    let profile = forcedProfile || null;
+    if (!profile) {
+      for (const x of rec) {
+        const p = profileForHost(x.r.byHost);
+        if (p) { profile = p; break; }
+        if (x.r.byHost && !isIp(x.r.byHost) && x.r.fromHost) break; // an external host first: unknown receiver
+      }
+    }
+    let boundary = fields.length;
+    let ingress = null;
+    if (profile) {
+      for (const x of rec) {
+        const by = x.r.byHost.toLowerCase();
+        if (!by || isIp(by) || profile.host.test(by) || /^(localhost|127\.0\.0\.1)$/.test(by)) {
+          if (profile.host.test(by)) ingress = x;
+          continue;
+        }
+        boundary = x.i;
+        break;
+      }
+    } else {
+      // Unknown receiver: the first hop with a "from" clause is the entry point.
+      const withFrom = rec.filter(x => x.r.fromHost || x.r.fromIp);
+      if (withFrom.length) {
+        ingress = withFrom[0];
+        boundary = withFrom.length > 1 ? withFrom[1].i : fields.length;
+      }
+    }
+    return { profile, boundary, ingress, received: rec };
+  }
+
+  function pickAuth(fields, region) {
+    const profile = region.profile;
+    const inside = [];
+    const outsideClaims = [];
+    let anyAr = false;
+    fields.forEach((f, i) => {
+      if (f.lname !== 'authentication-results') return;
+      anyAr = true;
+      const ar = P.parseAuthResults(f.value, false);
+      const id = ar.authservId;
+      const matches = profile ? (id ? profile.authserv.test(id) : !!profile.bareAuth) : true;
+      if (i < region.boundary && matches) inside.push(ar);
+      else if (profile && i >= region.boundary && id && profile.authserv.test(id)) outsideClaims.push(ar);
+    });
+    const topmost = method => {
+      for (const ar of inside) {
+        const r = ar.results.filter(x => x.method === method);
+        if (r.length) return { results: r, ar };
+      }
+      return null;
+    };
+    const spf = topmost('spf');
+    const dkim = topmost('dkim');
+    const dmarc = topmost('dmarc');
+    const compauth = topmost('compauth');
+    const arc = topmost('arc');
+    return {
+      anyAr,
+      used: inside.length > 0,
+      authservId: inside.length ? inside[0].authservId : '',
+      spf: spf ? spf.results[0] : null,
+      dkim: dkim ? dkim.results : [],
+      dmarc: dmarc ? dmarc.results[0] : null,
+      compauth: compauth ? compauth.results[0] : null,
+      arc: arc ? arc.results[0] : null,
+      outsideClaims: outsideClaims.length,
+    };
+  }
+
+  function sendingIp(fields, region, auth) {
+    for (let i = 0; i < Math.min(region.boundary, fields.length); i++) {
+      if (fields[i].lname === 'received-spf') {
+        const s = P.parseReceivedSpf(fields[i].value);
+        if (s.props['client-ip']) return s.props['client-ip'];
+      }
+    }
+    const spfComment = auth.spf ? auth.spf.comment : '';
+    const m = /designates\s+([0-9a-f:.]+)\s+as/i.exec(spfComment) || /sender IP is\s+([0-9a-f:.]+)/i.exec(spfComment);
+    if (m) return m[1];
+    if (auth.spf && auth.spf.props['smtp.remote-ip']) return auth.spf.props['smtp.remote-ip'];
+    if (region.ingress && region.ingress.r.fromIp) return region.ingress.r.fromIp;
+    return '';
+  }
+
+  function msVerdict(fields, region) {
+    const f = fields.slice(0, region.boundary).find(x => x.lname === 'x-forefront-antispam-report');
+    if (!f) return null;
+    const cat = /(?:^|;)\s*CAT:([A-Z]+)/i.exec(f.value);
+    const sfv = /(?:^|;)\s*SFV:([A-Z]+)/i.exec(f.value);
+    return { cat: cat ? cat[1].toUpperCase() : '', sfv: sfv ? sfv[1].toUpperCase() : '' };
+  }
+
+  function analyze(raw, options) {
+    options = options || {};
+    const parsed = P.splitHeaders(raw);
+    const fields = parsed.fields;
+    const forced = options.provider ? PROFILES.find(p => p.id === options.provider) : null;
+    let region = receiverRegion(fields, forced);
+    // A forced provider that left no trace in the stack: fall back to detection.
+    if (forced && !region.received.some(x => forced.host.test(x.r.byHost))) region = receiverRegion(fields, null);
+    const auth = pickAuth(fields, region);
+    const findings = [];
+    const add = (id, severity, params) => findings.push({ id, severity, params: params || {} });
+
+    // ---- identity fields ----
+    const fromFields = P.all(fields, 'from');
+    const fromList = fromFields.length ? P.parseAddressList(fromFields[0].value) : [];
+    const from = fromList[0] || { name: '', address: '', domain: '' };
+    const fromDomain = from.domain;
+    const replyTo = P.all(fields, 'reply-to').flatMap(f => P.parseAddressList(f.value));
+    const senderF = P.first(fields, 'sender');
+    const sender = senderF ? P.parseAddressList(senderF.value)[0] || null : null;
+    const rpF = P.first(fields, 'return-path');
+    const returnPath = rpF ? (P.parseAddressList(rpF.value)[0] || { address: rpF.value.replace(/[<>\s]/g, '') }).address : '';
+    const msgIdF = P.first(fields, 'message-id');
+    const dateF = P.first(fields, 'date');
+    const subjectF = P.first(fields, 'subject');
+    const listContext = !!P.first(fields, 'list-id') || / via /i.test(from.name) ||
+      (sender && fromDomain && sender.domain && !D.sameOrg(sender.domain, fromDomain) && !!P.first(fields, 'list-unsubscribe')) ||
+      (auth.arc && auth.arc.result === 'pass');
+
+    // ---- authentication ----
+    const spfDomain = auth.spf ? (addrDomain(auth.spf.props['smtp.mailfrom']) || auth.spf.props['smtp.mailfrom'] || auth.spf.props['smtp.helo'] || '') : '';
+    const spfAligned = !!(auth.spf && auth.spf.result === 'pass' && D.sameOrg(spfDomain, fromDomain));
+    const dkimSigs = auth.dkim.map(r => {
+      const d = (r.props['header.d'] || addrDomain(r.props['header.i']) || '').toLowerCase();
+      return { result: r.result, d, s: r.props['header.s'] || '', aligned: D.sameOrg(d, fromDomain) };
+    });
+    const dkimAligned = dkimSigs.some(s => s.result === 'pass' && s.aligned);
+    const dm = auth.dmarc ? auth.dmarc.result : '';
+    const dmarcDomain = auth.dmarc ? (auth.dmarc.props['header.from'] || fromDomain) : fromDomain;
+    let policy = auth.dmarc ? (auth.dmarc.props['policy.dmarc'] || auth.dmarc.props['policy.dis'] || '') : '';
+    const msAction = auth.dmarc ? (auth.dmarc.props.action || '').toLowerCase() : '';
+    if (!policy && msAction) policy = msAction.replace(/^o/, '').replace(/^pct\./, '');
+    const strictPolicy = STRICT_POLICIES.indexOf(policy) !== -1 || MS_STRICT_ACTIONS.indexOf(msAction) !== -1;
+    const ca = auth.compauth ? auth.compauth.result : '';
+
+    let state;
+    if (!auth.used) state = 'unavailable';
+    else if (dm === 'pass') state = 'pass';
+    else if (dm === 'fail') state = 'fail';
+    else if (spfAligned || dkimAligned) state = 'pass';
+    else if (ca === 'pass') state = 'pass';
+    else if (ca === 'fail') state = 'fail';
+    else state = 'unaligned';
+
+    let provenance;
+    if (!auth.anyAr) provenance = 'none';
+    else if (!region.profile) provenance = 'unattributed';
+    else provenance = options.source === 'provider' ? 'provider' : 'consistent';
+
+    if (dm === 'fail') {
+      if (listContext) add('dmarc_fail_list', 'info', { domain: dmarcDomain });
+      else if (strictPolicy) add('dmarc_fail_policy', 'danger', { domain: dmarcDomain, policy: (policy || msAction).toUpperCase() });
+      else add('dmarc_fail', 'warn', { domain: dmarcDomain });
+    } else if (ca === 'fail' && state === 'fail') {
+      add('ms_compauth_fail', listContext ? 'info' : 'warn', { reason: auth.compauth.props.reason || '' });
+    } else if (state === 'unaligned' && fromDomain) {
+      add(listContext ? 'not_aligned_list' : 'not_aligned', listContext ? 'info' : 'warn', { domain: fromDomain });
+    }
+    if (!auth.anyAr) {
+      add(region.received.length ? 'no_auth' : 'no_auth_own', 'info', {});
+    } else if (provenance === 'unattributed') {
+      add('unattributed', 'info', {});
+    }
+    if (auth.outsideClaims) add('extra_ar', 'info', { provider: region.profile.name, count: auth.outsideClaims });
+    if (region.profile && region.profile.id === 'microsoft') {
+      const v = msVerdict(fields, region);
+      if (v && ['PHSH', 'HPHSH', 'SPOOF', 'MALW', 'GIMP', 'UIMP', 'DIMP', 'FTBP'].indexOf(v.cat) !== -1) add('ms_verdict', 'warn', { cat: v.cat });
+    }
+
+    // ---- From and display name ----
+    const weakAuth = (state === 'fail' || state === 'unaligned') && !listContext;
+    if (!fromFields.length || !from.address) add('from_missing', 'warn', {});
+    if (fromFields.length > 1) add('from_duplicate', 'danger', { count: fromFields.length });
+    else if (fromList.length > 1) add('from_multiple', 'warn', { count: fromList.length });
+    if (from.name && fromDomain) {
+      const shown = P.ADDR_RE.exec(from.name);
+      if (shown && !D.sameOrg(P.domainOf(shown[0]), fromDomain)) {
+        add('display_name_address', weakAuth ? 'danger' : 'warn', { shown: shown[0], real: from.address });
+      } else if (!shown) {
+        const dn = /(?:^|[\s"'(<])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,})(?=$|[\s"')>:,])/i.exec(from.name);
+        if (dn) {
+          const cand = dn[1].toLowerCase();
+          if (D.knownTld(cand) && !D.sameOrg(cand, fromDomain)) add('display_name_domain', weakAuth ? 'danger' : 'warn', { shown: cand, real: fromDomain });
+        }
+      }
+    }
+    const brand = NS.brands && !findings.some(f => f.id === 'display_name_address' || f.id === 'display_name_domain')
+      ? NS.brands.brandMismatch(from.name, fromDomain) : '';
+    if (brand) add('brand_mismatch', weakAuth ? 'danger' : 'warn', { brand, domain: fromDomain });
+    if (fromDomain) {
+      const la = D.lookalike(fromDomain);
+      if (la.mixed) add('from_mixed_script', 'warn', { unicode: la.unicode });
+      else if (la.confusable) add('from_confusable', 'warn', { unicode: la.unicode });
+      else if (la.idn) add('from_idn', 'info', { unicode: la.unicode });
+    }
+
+    // ---- Reply-To and Sender ----
+    const seenReply = new Set();
+    for (const r of replyTo) {
+      if (!r.domain || !fromDomain || D.sameOrg(r.domain, fromDomain) || seenReply.has(r.address)) continue;
+      seenReply.add(r.address);
+      if (D.isFreeMail(r.domain) && !D.isFreeMail(fromDomain)) add('reply_to_freemail', 'warn', { address: r.address });
+      else add('reply_to_other', 'info', { address: r.address });
+    }
+    if (sender && sender.domain && fromDomain && !D.sameOrg(sender.domain, fromDomain)) add('sender_other', 'info', { address: sender.address });
+
+    // ---- dates and ids ----
+    const date = dateF ? P.parseDate(dateF.value) : null;
+    const ingressDate = region.ingress ? region.ingress.r.date : null;
+    if (!dateF) add('date_missing', 'warn', {});
+    else if (date !== null && ingressDate !== null) {
+      const diffH = (date - ingressDate) / 3600000;
+      if (diffH > 24) add('date_future', 'warn', { hours: Math.round(diffH) });
+      else if (diffH < -24 * 7) add('date_old', 'info', { days: Math.round(-diffH / 24) });
+    }
+    if (!msgIdF) add('msgid_missing', 'info', {});
+
+    // ---- path (sender first) ----
+    const hops = region.received.slice().reverse().map(x => ({
+      fromHost: x.r.fromHost, fromIp: x.r.fromIp, byHost: x.r.byHost, with: x.r.with,
+      date: x.r.date, dateRaw: x.r.dateRaw, delay: null,
+    }));
+    let prev = null;
+    for (const h of hops) {
+      if (h.date !== null && prev !== null) h.delay = Math.round((h.date - prev) / 1000);
+      if (h.date !== null) prev = h.date;
+    }
+
+    const order = { danger: 0, warn: 1, info: 2 };
+    findings.sort((a, b) => order[a.severity] - order[b.severity]);
+    const serious = findings.filter(f => f.severity !== 'info').length;
+    let level;
+    if (findings.some(f => f.severity === 'danger')) level = 'danger';
+    else if (serious) level = 'warn';
+    else if (state === 'pass' && (provenance === 'provider' || provenance === 'consistent')) level = 'ok';
+    else level = 'neutral';
+
+    return {
+      level,
+      count: serious,
+      provider: region.profile ? { id: region.profile.id, name: region.profile.name } : null,
+      provenance,
+      auth: {
+        state, authservId: auth.authservId,
+        spf: auth.spf ? { result: auth.spf.result, domain: spfDomain, aligned: spfAligned } : null,
+        dkim: dkimSigs,
+        dmarc: auth.dmarc ? { result: dm, domain: dmarcDomain, policy: (policy || '').toUpperCase() } : null,
+        compauth: auth.compauth ? { result: ca, reason: auth.compauth.props.reason || '' } : null,
+        arc: auth.arc ? { result: auth.arc.result } : null,
+      },
+      from: { name: from.name, address: from.address, domain: fromDomain, unicode: fromDomain ? D.toUnicode(fromDomain) : '' },
+      replyTo: replyTo.map(r => r.address),
+      sender: sender ? sender.address : '',
+      returnPath,
+      sendingIp: sendingIp(fields, region, auth),
+      messageId: msgIdF ? msgIdF.value : '',
+      date: dateF ? dateF.value : '',
+      subject: subjectF ? P.decodeWords(subjectF.value) : '',
+      listContext: !!listContext,
+      hops,
+      findings,
+      headerText: parsed.text,
+      headerCount: fields.length,
+    };
+  }
+
+  NS.analyze = analyze;
+  NS.PROFILES = PROFILES;
+})(globalThis.WhoSentIt = globalThis.WhoSentIt || {});

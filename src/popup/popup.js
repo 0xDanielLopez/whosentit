@@ -1,0 +1,25 @@
+// Who Sent It - toolbar popup: settings and a link to the analyzer page.
+(function (NS) {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  function paint() {
+    document.documentElement.lang = NS.i18n.lang;
+    for (const n of document.querySelectorAll('[data-t]')) n.textContent = NS.i18n.t(n.getAttribute('data-t'));
+  }
+  chrome.storage.sync.get({ auto: true, lang: 'auto' }, s => {
+    NS.i18n.setLang(s.lang);
+    $('auto').checked = !!s.auto;
+    $('lang').value = s.lang;
+    paint();
+  });
+  $('auto').addEventListener('change', e => chrome.storage.sync.set({ auto: e.target.checked }));
+  $('lang').addEventListener('change', e => {
+    chrome.storage.sync.set({ lang: e.target.value });
+    NS.i18n.setLang(e.target.value);
+    paint();
+  });
+  $('analyzer').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('analyzer/analyzer.html') });
+    window.close();
+  });
+})(globalThis.WhoSentIt = globalThis.WhoSentIt || {});

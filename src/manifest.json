@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_appName__",
+  "short_name": "Who Sent It",
+  "description": "__MSG_appDesc__",
+  "version": "0.1.0",
+  "default_locale": "en",
+  "minimum_chrome_version": "111",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "__MSG_appName__",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*"],
+      "js": [
+        "core/psl-data.js",
+        "core/parse.js",
+        "core/domains.js",
+        "core/brands.js",
+        "core/analyze.js",
+        "core/i18n.js",
+        "ui/panel.js",
+        "content/gmail.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

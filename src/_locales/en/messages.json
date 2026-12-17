@@ -1,0 +1,8 @@
+{
+  "appName": {
+    "message": "Who Sent It - email header checker"
+  },
+  "appDesc": {
+    "message": "One button shows an email's headers: SPF, DKIM, DMARC, its path and warnings when something is off. Nothing leaves your browser."
+  }
+}

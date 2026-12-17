@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Who Sent It</title>
+<link rel="stylesheet" href="../pages/common.css">
+<style>
+body{width:340px;padding:16px}
+label.row{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;cursor:pointer}
+label.row input{margin-top:4px;width:18px;height:18px;flex:none}
+.hint{margin:0 0 12px 28px}
+.lang{display:flex;gap:10px;align-items:center;margin:8px 0 14px}
+#analyzer{width:100%;margin:0 0 12px}
+</style>
+</head>
+<body>
+<h1 data-t="ui_title">Who Sent It</h1>
+<p class="soft" data-t="ui_supported"></p>
+<label class="row"><input type="checkbox" id="auto"><span data-t="ui_auto"></span></label>
+<p class="soft hint" data-t="ui_auto_hint"></p>
+<div class="lang"><label for="lang" data-t="ui_lang"></label>
+<select id="lang"><option value="auto" data-t="ui_lang_auto"></option><option value="en">English</option><option value="es">Español</option></select></div>
+<button id="analyzer" class="primary" type="button" data-t="ui_open_analyzer"></button>
+<p class="soft" data-t="ui_privacy"></p>
+<script src="../core/i18n.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
