@@ -105,7 +105,7 @@
   function brandMismatch(displayName, fromDomain) {
     if (!displayName || !fromDomain) return '';
     // "Someone via Google Groups" or "Someone (via LinkedIn)" names the service, not the sender.
-    const name = String(displayName).slice(0, 200).replace(/\(?\bvia\b.*$/i, '').replace(/\S+@\S+/g, ' ').trim();
+    const name = String(displayName).slice(0, 500).replace(/\(?\bvia\b.*$/i, '').replace(/\S+@\S+/g, ' ').trim();
     if (!name) return '';
     const D = NS.domains;
     const org = D.orgDomain(fromDomain);

@@ -10,7 +10,9 @@
   // authserv: authserv-id of their Authentication-Results; host: their MTA host names.
   const PROFILES = [
     { id: 'google', name: 'Gmail', authserv: /^(mx\.google\.com|google\.com|gmail\.com)$/, host: /(^|\.)(google\.com|gmail\.com|googlemail\.com)$/ },
-    { id: 'microsoft', name: 'Outlook / Microsoft 365', authserv: /(^|\.)(outlook\.com|microsoft\.com|office365\.com|hotmail\.com)$/, host: /(^|\.)(outlook\.com|office365\.com|microsoft\.com|hotmail\.com|exchangelabs\.com)$/, bareAuth: true },
+    { id: 'microsoft', name: 'Outlook / Microsoft 365', authserv: /(^|\.)(outlook\.com|microsoft\.com|office365\.com|hotmail\.com)$/, host: /(^|\.)(outlook\.com|office365\.com|microsoft\.com|hotmail\.com|exchangelabs\.com)$/, bareAuth: true,
+      // Microsoft's own hops show no reverse DNS, only addresses from its IPv6 range.
+      internalIp: /^2603:10[0-9a-f]{2}:/i },
     { id: 'yahoo', name: 'Yahoo / AOL', authserv: /(^|\.)(yahoo\.com|yahoo\.net|yahoodns\.net|aol\.com)$/, host: /(^|\.)(yahoo\.com|yahoo\.net|yahoodns\.net|aol\.com)$/ },
     { id: 'apple', name: 'iCloud', authserv: /(^|\.)(icloud\.com|me\.com|apple\.com)$/, host: /(^|\.)(icloud\.com|me\.com|apple\.com)$/,
       // iCloud writes one Authentication-Results per method, each with its own authserv-id.
@@ -57,7 +59,11 @@
       // The ingress hop is the first one (from the top) where the provider received the
       // email from a host that is not its own. Everything below the next Received header
       // was written before the email reached the provider, so the sender controls it.
-      const internal = r => profile.host.test(r.fromHost.toLowerCase()) || profile.host.test(r.fromRdns);
+      // A hop is the provider's own only when the part the provider wrote says so: the
+      // reverse DNS it looked up, or an address in its range. The HELO name ("from x") is
+      // chosen by whoever connects, so it is never trusted.
+      const internal = r => (!!r.fromRdns && profile.host.test(r.fromRdns)) ||
+        (!!profile.internalIp && !!r.fromIp && profile.internalIp.test(r.fromIp));
       const k = rec.findIndex(x => profile.host.test(x.r.byHost.toLowerCase()) && (x.r.fromHost || x.r.fromIp) && !internal(x.r));
       if (k !== -1) {
         ingress = rec[k];
@@ -104,14 +110,20 @@
     // so its results are never mixed in, not even for methods the provider left out.
     let used = [];
     if (profile && profile.perMethod) {
-      for (const [id, method] of Object.entries(profile.perMethod)) {
-        const ar = inside.find(x => x.authservId === id);
-        if (ar) used.push({ authservId: id, results: ar.results.filter(r => r.method === method) });
+      // The provider's own group is at the top; a repeated authserv-id marks the start of
+      // headers that were already in the email.
+      const seen = new Set();
+      for (const ar of inside) {
+        const id = ar.authservId.toLowerCase();
+        if (seen.has(id)) break;
+        seen.add(id);
+        const method = profile.perMethod[id];
+        if (method) used.push({ authservId: id, results: ar.results.filter(r => r.method === method) });
       }
     } else if (inside.length) {
       used = [inside[0]];
     }
-    const ignored = inside.length - used.length;
+    const ignored = profile && profile.perMethod ? inside.length - used.length : Math.max(0, inside.length - 1);
     const topmost = method => {
       for (const ar of used) {
         const r = ar.results.filter(x => x.method === method);
@@ -177,6 +189,9 @@
     const fromList = fromFields.length ? P.parseAddressList(fromFields[0].value) : [];
     const from = fromList[0] || { name: '', address: '', domain: '' };
     const fromDomain = from.domain;
+    // Checks run on the start and the end of a very long name (that is what a mail
+    // program shows); the length itself is reported below.
+    const shortName = from.name.length > 400 ? from.name.slice(0, 200) + ' ' + from.name.slice(-200) : from.name;
     const replyTo = P.all(fields, 'reply-to').flatMap(f => P.parseAddressList(f.value));
     const senderF = P.first(fields, 'sender');
     const sender = senderF ? P.parseAddressList(senderF.value)[0] || null : null;
@@ -185,7 +200,7 @@
     const msgIdF = P.first(fields, 'message-id');
     const dateF = P.first(fields, 'date');
     const subjectF = P.first(fields, 'subject');
-    const listContext = !!P.first(fields, 'list-id') || / via /i.test(from.name.slice(0, 200)) ||
+    const listContext = !!P.first(fields, 'list-id') || / via /i.test(shortName) ||
       (sender && fromDomain && sender.domain && !D.sameOrg(sender.domain, fromDomain) && !!P.first(fields, 'list-unsubscribe')) ||
       (auth.arc && auth.arc.result === 'pass');
 
@@ -244,7 +259,7 @@
     if (!fromFields.length || !from.address) add('from_missing', 'warn', {});
     if (fromFields.length > 1) add('from_duplicate', 'danger', { count: fromFields.length });
     else if (fromList.length > 1) add('from_multiple', 'warn', { count: fromList.length });
-    const shortName = from.name.slice(0, 200);
+    if (from.name.length > 400) add('display_name_long', 'warn', { length: from.name.length });
     if (shortName && fromDomain) {
       const shown = P.ADDR_RE.exec(shortName);
       if (shown && !D.sameOrg(P.domainOf(shown[0]), fromDomain)) {
@@ -287,6 +302,8 @@
       else if (diffH < -24 * 7) add('date_old', 'info', { days: Math.round(-diffH / 24) });
     }
     if (!msgIdF) add('msgid_missing', 'info', {});
+    const longField = fields.find(f => f.value.length > 32768);
+    if (longField) add('header_too_long', 'warn', { name: longField.name.slice(0, 60), kb: Math.round(longField.value.length / 1024) });
 
     // ---- path (sender first) ----
     const hops = region.received.slice().reverse().map(x => ({

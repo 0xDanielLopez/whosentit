@@ -334,3 +334,30 @@ test('huge display names do not make the analysis slow', () => {
     assert.ok(Date.now() - t0 < 1500, 'took ' + (Date.now() - t0) + ' ms');
   }
 });
+
+test('a HELO that claims to be the provider does not make the hop internal', () => {
+  const raw = gmail({ ar: 'spf=fail smtp.mailfrom=attacker.example; dmarc=fail (p=NONE) header.from=example.org' })
+    .replace('Received: from mail.example.org (mail.example.org. [192.0.2.10])', 'Received: from mail-sor-f41.google.com (attacker.example. [203.0.113.5])')
+    .replace('Received: from app01.internal (app01.internal [10.0.0.5])', 'Received: from x.attacker.example (x.attacker.example [203.0.113.6])\r\n\tby mx.google.com with ESMTPS; Thu, 17 Dec 2026 09:11:00 +0000\r\nAuthentication-Results: mx.google.com; dmarc=pass header.from=example.org\r\nReceived: from app01.internal (app01.internal [10.0.0.5])');
+  const r = run(raw);
+  assert.equal(r.auth.dmarc.result, 'fail');
+  assert.equal(r.hops[r.hops.length - 2].fromIp, '203.0.113.5');
+});
+
+test('a genuine Google-internal hop (reverse DNS at google.com) is internal', () => {
+  const raw = gmail()
+    .replace('Received: from mail.example.org (mail.example.org. [192.0.2.10])', 'Received: from mail-sor-f41.google.com (mail-sor-f41.google.com. [209.85.220.41])');
+  const r = run(raw);
+  assert.equal(r.level, 'ok');
+});
+
+test('a very long display name is reported and its end is still checked', () => {
+  const r = run(gmail({ from: `"${'x'.repeat(5000)} PayPal" <alice@example.org>` }));
+  assert.ok(ids(r).includes('display_name_long:warn'));
+  assert.ok(ids(r).includes('brand_mismatch:warn'));
+});
+
+test('a header over 32 KB is reported, not cut', () => {
+  const r = run(gmail({ extra: ['X-Filler: ' + 'a'.repeat(40000)] }));
+  assert.ok(ids(r).includes('header_too_long:warn'));
+});
