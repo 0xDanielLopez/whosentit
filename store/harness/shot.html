@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Who Sent It - store screenshot</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;width:1280px;height:800px;overflow:hidden;background:#eef1f6;font:15px/1.45 Roboto,"Segoe UI",Arial,sans-serif;color:#1f1f1f}
+.cap{height:150px;background:#1a57c7;color:#fff;display:flex;align-items:center;gap:26px;padding:0 64px}
+.cap img{width:72px;height:72px;border-radius:16px;box-shadow:0 0 0 3px rgba(255,255,255,.35)}
+.cap h1{margin:0;font-size:36px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
+.cap p{margin:6px 0 0;font-size:18px;opacity:.9}
+.stage{position:relative;height:650px;padding:30px 90px 0;overflow:hidden}
+.stage::after{content:"";position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(rgba(238,241,246,0),#eef1f6)}
+.win{background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(20,30,60,.16);padding:22px 28px 28px}
+.subj{font-size:22px;margin:0 0 14px}
+.sender{display:flex;align-items:center;gap:12px;margin:0 0 10px;flex-wrap:wrap}
+.av{width:40px;height:40px;border-radius:50%;background:#c9d3e3;flex:none}
+.sender b{font-size:15px}
+.sender .addr{color:#5f6368;font-size:13.5px}
+.when{margin-left:auto;color:#5f6368;font-size:13px}
+.lines i{display:block;height:11px;border-radius:6px;background:#eceef2;margin:12px 0}
+.paste{font:12.5px/1.45 ui-monospace,Consolas,monospace;color:#3c4043;background:#f6f7f9;border:1px solid #dadce0;border-radius:10px;padding:12px 14px;height:118px;overflow:hidden;white-space:pre;margin:0 0 14px}
+.ptitle{font-size:20px;font-weight:600;margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="cap"><img src="../../src/icons/icon-128.png" alt=""><div><h1 id="h"></h1><p id="s"></p></div></div>
+<div class="stage"><div class="win" id="win"></div></div>
+<script src="../../src/core/psl-data.js"></script>
+<script src="../../src/core/parse.js"></script>
+<script src="../../src/core/domains.js"></script>
+<script src="../../src/core/brands.js"></script>
+<script src="../../src/core/analyze.js"></script>
+<script src="../../src/core/i18n.js"></script>
+<script src="../../src/ui/panel.js"></script>
+<script src="samples.js"></script>
+<script>
+(function () {
+  const NS = WhoSentIt;
+  const [shot, lang] = (location.hash.slice(1) || 'amber-en').split('-');
+  NS.i18n.setLang(lang);
+  const t = NS.i18n.t;
+  const CAP = {
+    amber: { en: 'It passed SPF, DKIM and DMARC. It is still not who it says.', es: 'Pasó SPF, DKIM y DMARC. Y aun así no es quien dice ser.', fr: 'Il a passé SPF, DKIM et DMARC. Ce n’est pourtant pas qui il prétend être.', de: 'SPF, DKIM und DMARC bestanden. Trotzdem nicht der, der es vorgibt.', it: 'Ha superato SPF, DKIM e DMARC. Eppure non è chi dice di essere.', pt: 'Passou no SPF, DKIM e DMARC. Mesmo assim, não é quem diz ser.' },
+    red: { en: 'A spoofed sender turns red before you reply.', es: 'Un remitente suplantado se pone en rojo antes de que respondas.', fr: 'Un expéditeur usurpé passe au rouge avant que vous répondiez.', de: 'Ein gefälschter Absender wird rot, bevor du antwortest.', it: 'Un mittente falsificato diventa rosso prima che tu risponda.', pt: 'Um remetente falsificado fica vermelho antes de você responder.' },
+    green: { en: 'Green when it adds up, with every hop explained.', es: 'Verde cuando todo cuadra, con cada salto explicado.', fr: 'Vert quand tout concorde, avec chaque étape expliquée.', de: 'Grün, wenn alles passt, mit jeder Station erklärt.', it: 'Verde quando tutto torna, con ogni passaggio spiegato.', pt: 'Verde quando tudo bate, com cada salto explicado.' },
+    ms: { en: 'Outlook, Yahoo, iCloud…: paste the headers or drop an .eml.', es: 'Outlook, Yahoo, iCloud…: pega las cabeceras o suelta un .eml.', fr: 'Outlook, Yahoo, iCloud… : collez les en-têtes ou déposez un .eml.', de: 'Outlook, Yahoo, iCloud…: Header einfügen oder .eml ablegen.', it: 'Outlook, Yahoo, iCloud…: incolla le intestazioni o trascina un .eml.', pt: 'Outlook, Yahoo, iCloud…: cole os cabeçalhos ou solte um .eml.' },
+  };
+  const SUBJ = {
+    amber: { en: 'Action required: confirm your payment details', es: 'Acción necesaria: confirma tus datos de pago', fr: 'Action requise : confirmez vos informations de paiement', de: 'Handlung erforderlich: Zahlungsdaten bestätigen', it: 'Azione richiesta: conferma i dati di pagamento', pt: 'Ação necessária: confirme seus dados de pagamento' },
+    red: { en: 'Urgent wire transfer before 3 pm', es: 'Transferencia urgente antes de las 15:00', fr: 'Virement urgent avant 15 h', de: 'Dringende Überweisung vor 15 Uhr', it: 'Bonifico urgente entro le 15', pt: 'Transferência urgente antes das 15h' },
+    green: { en: 'Your December invoice', es: 'Tu factura de diciembre', fr: 'Votre facture de décembre', de: 'Deine Rechnung für Dezember', it: 'La tua fattura di dicembre', pt: 'Sua fatura de dezembro' },
+  };
+  document.documentElement.lang = lang;
+  document.getElementById('h').textContent = CAP[shot][lang];
+  document.getElementById('s').textContent = 'Who Sent It · ' + t('ui_private');
+  const raw = NS.SAMPLES[shot]();
+  const win = document.getElementById('win');
+  const panelHost = document.createElement('div');
+  const proot = panelHost.attachShadow({ mode: 'open' });
+  const st = document.createElement('style'); st.textContent = NS.ui.CSS; proot.appendChild(st);
+  if (shot === 'ms') {
+    const r = NS.analyze(raw, { source: 'pasted' });
+    const h = document.createElement('p'); h.className = 'ptitle'; h.textContent = t('an_title'); win.appendChild(h);
+    const pre = document.createElement('div'); pre.className = 'paste'; pre.textContent = raw; win.appendChild(pre);
+    proot.appendChild(NS.ui.panel(r, { sub: t('sub_pasted'), onClose() {} }));
+    win.appendChild(panelHost);
+    return;
+  }
+  const r = NS.analyze(raw, { source: 'provider', provider: 'google' });
+  const subj = document.createElement('p'); subj.className = 'subj'; subj.textContent = SUBJ[shot][lang]; win.appendChild(subj);
+  const sender = document.createElement('div'); sender.className = 'sender';
+  const av = document.createElement('span'); av.className = 'av';
+  const nm = document.createElement('b'); nm.textContent = r.from.name || r.from.address;
+  const ad = document.createElement('span'); ad.className = 'addr'; ad.textContent = '<' + r.from.address + '>';
+  const bHost = document.createElement('span'); const broot = bHost.attachShadow({ mode: 'open' });
+  const bs = document.createElement('style'); bs.textContent = NS.ui.BTN_CSS; broot.appendChild(bs);
+  const btn = document.createElement('button'); btn.type = 'button'; broot.appendChild(btn);
+  NS.ui.setButton(btn, 'result', r);
+  const when = document.createElement('span'); when.className = 'when'; when.textContent = '09:12';
+  sender.append(av, nm, ad, bHost, when); win.appendChild(sender);
+  proot.appendChild(NS.ui.panel(r, { sub: t('sub_gmail'), providerName: 'Gmail', onClose() {} }));
+  win.appendChild(panelHost);
+  const lines = document.createElement('div'); lines.className = 'lines';
+  for (const w of [92, 86, 64]) { const i = document.createElement('i'); i.style.width = w + '%'; lines.appendChild(i); }
+  win.appendChild(lines);
+})();
+</script>
+</body>
+</html>

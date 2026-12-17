@@ -1,0 +1,28 @@
+Who Sent It zeigt dir anhand der Header, wer eine E-Mail wirklich gesendet hat, und warnt dich, wenn etwas nicht stimmt.
+
+In Gmail erscheint bei jeder geöffneten E-Mail neben dem Absender eine Schaltfläche:
+• Grün: Dein Anbieter hat die Domain des Absenders authentifiziert und nichts wirkt auffällig.
+• Gelb: Etwas stimmt nicht.
+• Rot: Der Absender ist wahrscheinlich gefälscht.
+Öffne sie, um SPF, DKIM und DMARC so zu sehen, wie dein Anbieter sie festgehalten hat, dazu die Absender-IP und jeden Hop der E-Mail.
+
+Wovor es warnt
+• DMARC schlägt fehl, oder nichts authentifiziert die Domain in From
+• Dein Anbieter hat eine andere Domain authentifiziert als die angezeigte
+• Der Anzeigename enthält eine andere Adresse, eine andere Domain oder eine bekannte Marke, die nicht der Absender ist
+• Antworten gehen an ein kostenloses E-Mail-Konto
+• Die Domain mischt Alphabete oder nutzt Buchstaben, die anderen ähneln
+• Zwei From-Header, Daten weit in der Zukunft, Weiterleitungen über unbekannte Dienste
+
+Nur die Ergebnisse deines eigenen Anbieters zählen. Authentifizierungsergebnisse, die schon in der E-Mail standen und die jeder schreiben kann, werden ignoriert und gemeldet.
+
+Andere Anbieter (Outlook, Yahoo, iCloud, Proton…) und Mailprogramme: Füge die Header ein oder lege eine .eml-Datei im Analysator ab.
+
+Privat von Grund auf
+• Alles läuft in deinem Browser. Keine Server, keine Konten, keine Analyse.
+• Es liest nur die Header der E-Mail, die du öffnest, und hört am Ende der Header auf zu lesen.
+• Open Source (MIT): https://github.com/0xDanielLopez/whosentit
+
+Grün beweist nicht, dass eine E-Mail legitim ist: Eine Phishing-E-Mail von der eigenen Domain des Angreifers besteht ebenfalls SPF, DKIM und DMARC. Who Sent It hilft dir beim Hinsehen; die Entscheidung bleibt bei dir.
+
+Sprachen: Deutsch, Englisch, Spanisch, Französisch, Italienisch und Portugiesisch.

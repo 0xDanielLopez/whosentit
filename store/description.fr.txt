@@ -1,0 +1,28 @@
+Who Sent It montre qui a vraiment envoyé un e-mail, à partir de ses en-têtes, et vous avertit quand quelque chose ne colle pas.
+
+Dans Gmail, un bouton apparaît à côté de l’expéditeur de chaque e-mail que vous ouvrez :
+• Vert : votre fournisseur a authentifié le domaine de l’expéditeur et rien ne semble anormal.
+• Orange : quelque chose ne colle pas.
+• Rouge : l’expéditeur est probablement usurpé.
+Ouvrez-le pour voir SPF, DKIM et DMARC tels que votre fournisseur les a enregistrés, l’IP d’envoi et chaque saut de l’e-mail.
+
+Ce qui déclenche un avertissement
+• DMARC échoue, ou rien n’authentifie le domaine de From
+• Votre fournisseur a authentifié un autre domaine que celui affiché
+• Le nom affiché contient une autre adresse, un autre domaine ou une marque connue qui n’est pas celle de l’expéditeur
+• Les réponses iraient vers une adresse e-mail gratuite
+• Le domaine mélange des alphabets ou utilise des lettres qui ressemblent à d’autres
+• Deux en-têtes From, des dates très lointaines dans le futur, des transferts par des services inconnus
+
+Seuls les résultats de votre propre fournisseur comptent. Les résultats d’authentification qui se trouvaient déjà dans l’e-mail, que n’importe qui peut écrire, sont ignorés et signalés.
+
+Autres fournisseurs (Outlook, Yahoo, iCloud, Proton…) et logiciels de messagerie : collez les en-têtes ou déposez un fichier .eml dans l’analyseur.
+
+Privé par conception
+• Tout fonctionne dans votre navigateur. Pas de serveurs, pas de comptes, pas d’analyse d’audience.
+• Il lit seulement les en-têtes de l’e-mail que vous ouvrez et arrête de lire à la fin des en-têtes.
+• Open source (MIT) : https://github.com/0xDanielLopez/whosentit
+
+Le vert ne prouve pas qu’un e-mail est légitime : un e-mail de phishing envoyé depuis le propre domaine de l’attaquant passe aussi SPF, DKIM et DMARC. Who Sent It vous aide à regarder ; c’est vous qui décidez.
+
+Langues : français, anglais, espagnol, allemand, italien et portugais.

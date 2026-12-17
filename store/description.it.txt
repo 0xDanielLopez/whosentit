@@ -1,0 +1,28 @@
+Who Sent It ti mostra chi ha davvero inviato un’email, partendo dalle sue intestazioni, e ti avvisa quando qualcosa non torna.
+
+In Gmail, accanto al mittente di ogni email che apri compare un pulsante:
+• Verde: il tuo provider ha autenticato il dominio del mittente e nulla sembra strano.
+• Ambra: qualcosa non torna.
+• Rosso: il mittente è probabilmente falsificato.
+Aprilo per vedere SPF, DKIM e DMARC come li ha registrati il tuo provider, l’IP di invio e ogni salto che l’email ha fatto.
+
+Di cosa avvisa
+• DMARC fallisce, oppure nulla autentica il dominio in From
+• Il tuo provider ha autenticato un dominio diverso da quello mostrato
+• Il nome visualizzato mostra un altro indirizzo, un altro dominio o un marchio noto che non è quello del mittente
+• Le risposte vanno a un account email gratuito
+• Il dominio mescola alfabeti o usa lettere che sembrano altre
+• Due intestazioni From, date molto avanti nel futuro, inoltri tramite servizi sconosciuti
+
+Contano solo i risultati del tuo provider. I risultati di autenticazione che erano già dentro l’email, che chiunque può scrivere, vengono ignorati e segnalati.
+
+Altri provider (Outlook, Yahoo, iCloud, Proton…) e programmi di posta: incolla le intestazioni o trascina un file .eml nell’analizzatore.
+
+Privato per progetto
+• Tutto funziona nel tuo browser. Nessun server, nessun account, nessuna analisi.
+• Legge solo le intestazioni dell’email che apri e smette di leggere alla fine delle intestazioni.
+• Open source (MIT): https://github.com/0xDanielLopez/whosentit
+
+Il verde non prova che un’email sia legittima: un’email di phishing inviata dal dominio dell’attaccante supera anch’essa SPF, DKIM e DMARC. Who Sent It ti aiuta a guardare; la decisione resta tua.
+
+Lingue: italiano, inglese, spagnolo, francese, tedesco e portoghese.

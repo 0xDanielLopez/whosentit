@@ -1,0 +1,28 @@
+Who Sent It shows who really sent an email, from its headers, and warns you when something does not add up.
+
+In Gmail, a button appears next to the sender of each email you open:
+• Green: your provider authenticated the sender's domain and nothing looks odd.
+• Amber: something does not add up.
+• Red: the sender is probably spoofed.
+Open it to see SPF, DKIM and DMARC as your provider recorded them, the sending IP and every hop the email took.
+
+What it warns about
+• DMARC fails, or nothing authenticates the domain in From
+• Your provider authenticated a different domain from the one shown
+• The display name shows another address, another domain or a known brand that is not the sender
+• Replies go to a free email account
+• The domain mixes alphabets or uses look-alike letters
+• Two From headers, dates far in the future, forwards through unknown services
+
+Only your provider's own results count. Authentication results that came inside the email, which anyone can write, are ignored and reported.
+
+Other providers (Outlook, Yahoo, iCloud, Proton…) and mail programs: paste the headers or drop an .eml file into the analyzer.
+
+Private by design
+• Everything runs in your browser. No servers, no accounts, no analytics.
+• It reads only the headers of the email you open and stops reading at the end of them.
+• Open source (MIT): https://github.com/0xDanielLopez/whosentit
+
+Green does not prove that an email is legitimate: a phishing email sent from the attacker's own domain also passes SPF, DKIM and DMARC. Who Sent It helps you look; you still decide.
+
+Languages: English, Spanish, French, German, Italian and Portuguese.

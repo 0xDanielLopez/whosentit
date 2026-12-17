@@ -1,0 +1,28 @@
+O Who Sent It mostra quem realmente enviou um e-mail, a partir dos cabeçalhos, e avisa você quando algo não bate.
+
+No Gmail, um botão aparece ao lado do remetente de cada e-mail que você abre:
+• Verde: seu provedor autenticou o domínio do remetente e nada parece estranho.
+• Âmbar: algo não bate.
+• Vermelho: o remetente provavelmente foi falsificado.
+Abra-o para ver SPF, DKIM e DMARC como seu provedor registrou, o IP de envio e cada salto que o e-mail deu.
+
+Do que ele avisa
+• O DMARC falha, ou nada autentica o domínio em From
+• Seu provedor autenticou um domínio diferente do exibido
+• O nome de exibição mostra outro endereço, outro domínio ou uma marca conhecida que não é a do remetente
+• As respostas iriam para uma conta de e-mail gratuita
+• O domínio mistura alfabetos ou usa letras que parecem outras
+• Dois cabeçalhos From, datas muito no futuro, encaminhamentos por serviços desconhecidos
+
+Só contam os resultados do seu próprio provedor. Resultados de autenticação que já vieram dentro do e-mail, que qualquer pessoa pode escrever, são ignorados e sinalizados.
+
+Outros provedores (Outlook, Yahoo, iCloud, Proton…) e programas de e-mail: cole os cabeçalhos ou solte um arquivo .eml no analisador.
+
+Privado por design
+• Tudo roda no seu navegador. Sem servidores, sem contas, sem análise de uso.
+• Ele lê só os cabeçalhos do e-mail que você abre e para de ler no fim deles.
+• Código aberto (MIT): https://github.com/0xDanielLopez/whosentit
+
+O verde não prova que um e-mail é legítimo: um e-mail de phishing enviado do domínio do próprio atacante também passa em SPF, DKIM e DMARC. O Who Sent It ajuda você a olhar; a decisão continua sendo sua.
+
+Idiomas: português, inglês, espanhol, francês, alemão e italiano.

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Who Sent It - promo tile</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:440px;height:280px;overflow:hidden}
+body{background:linear-gradient(135deg,#1a57c7,#123f94);color:#fff;font:15px/1.4 Roboto,"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;justify-content:center;padding:0 34px}
+.top{display:flex;align-items:center;gap:16px;margin:0 0 14px}
+img{width:64px;height:64px;border-radius:14px;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+b{font-size:32px;letter-spacing:-.01em}
+p{margin:0;font-size:19px;line-height:1.3}
+.pills{display:flex;gap:8px;margin:18px 0 0}
+.pills span{font-size:13px;font-weight:600;border-radius:999px;padding:3px 11px}
+.ok{background:#e6f4ea;color:#137333}.warn{background:#fef3d6;color:#8a5300}.bad{background:#fce8e6;color:#b3261e}
+</style>
+</head>
+<body>
+<div class="top"><img src="../../src/icons/icon-128.png" alt=""><b>Who Sent It</b></div>
+<p id="tag"></p>
+<div class="pills"><span class="ok">✓ SPF · DKIM · DMARC</span><span class="warn">⚠️ 1</span><span class="bad">⛔ 2</span></div>
+<script src="../../src/core/i18n.js"></script>
+<script>WhoSentIt.i18n.setLang(location.hash.slice(1) || 'en'); document.getElementById('tag').textContent = WhoSentIt.i18n.t('ui_tagline');</script>
+</body>
+</html>
