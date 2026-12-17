@@ -71,18 +71,21 @@ test('DMARC fail with p=NONE is a warning', () => {
   assert.deepEqual(ids(r), ['dmarc_fail:warn']);
 });
 
-test('DMARC fail on a mailing list is only information', () => {
+test('a List-Id, Sender or "via" written by the sender does not soften a DMARC fail', () => {
   const r = run(gmail({
+    from: 'CEO via Board <ceo@example.org>',
     ar: 'dkim=fail header.i=@example.org; spf=pass smtp.mailfrom=lists.example.com; dmarc=fail (p=QUARANTINE) header.from=example.org',
-    extra: ['List-Id: <team.lists.example.com>'],
+    extra: ['List-Id: <team.lists.example.com>', 'Sender: list@lists.example.com', 'List-Unsubscribe: <mailto:u@lists.example.com>'],
   }));
-  assert.deepEqual(ids(r), ['dmarc_fail_list:info']);
-  assert.equal(r.level, 'neutral');
+  assert.ok(ids(r).includes('dmarc_fail_policy:danger'));
+  assert.equal(r.level, 'danger');
 });
 
-test('ARC pass on a forwarded message downgrades a DMARC fail', () => {
-  const r = run(gmail({ ar: 'arc=pass (i=1 spf=pass spfdomain=example.org dkim=pass dkdomain=example.org dmarc=pass fromdomain=example.org); spf=fail smtp.mailfrom=forwarder.example; dmarc=fail (p=REJECT) header.from=example.org' }));
-  assert.deepEqual(ids(r), ['dmarc_fail_list:info']);
+test("the provider's ARC pass softens a DMARC fail: warning with a strict policy, information without", () => {
+  const strict = run(gmail({ ar: 'arc=pass (i=1 spf=pass spfdomain=example.org dkim=pass dkdomain=example.org dmarc=pass fromdomain=example.org); spf=fail smtp.mailfrom=forwarder.example; dmarc=fail (p=REJECT) header.from=example.org' }));
+  assert.deepEqual(ids(strict), ['dmarc_fail_list:warn']);
+  const loose = run(gmail({ ar: 'arc=pass (i=1); spf=fail smtp.mailfrom=forwarder.example; dmarc=fail (p=NONE) header.from=example.org' }));
+  assert.deepEqual(ids(loose), ['dmarc_fail_list:info']);
 });
 
 test('nothing aligned and no DMARC result is a warning', () => {
@@ -360,4 +363,46 @@ test('a very long display name is reported and its end is still checked', () => 
 test('a header over 32 KB is reported, not cut', () => {
   const r = run(gmail({ extra: ['X-Filler: ' + 'a'.repeat(40000)] }));
   assert.ok(ids(r).includes('header_too_long:warn'));
+});
+
+test('an address inside a comment is not the From address', () => {
+  const r = run(gmail({ from: '"x"@evil.example (y <ceo@example.org>)', ar: 'dkim=pass header.i=@evil.example; spf=pass smtp.mailfrom=evil.example; dmarc=pass (p=NONE) header.from=evil.example' }));
+  assert.equal(r.from.domain, 'evil.example');
+  assert.notEqual(r.level, 'ok');
+});
+
+test('DMARC passed for another domain than the From shown is danger', () => {
+  const r = run(gmail({ from: 'CEO <ceo@example.org>', ar: 'dkim=pass header.i=@evil.example; spf=pass smtp.mailfrom=evil.example; dmarc=pass (p=NONE) header.from=evil.example' }));
+  assert.ok(ids(r).includes('from_auth_mismatch:danger'));
+  assert.equal(r.level, 'danger');
+});
+
+test('"via" does not hide a brand', () => {
+  const r = run(gmail({ from: '"Security Alert via PayPal" <a@example.org>' }));
+  assert.ok(ids(r).includes('brand_mismatch:warn'));
+});
+
+test('product names and the same brand on another country domain are not domain warnings', () => {
+  for (const [from, d] of [['ASP.NET Weekly <hello@aspnetweekly.example>', 'aspnetweekly.example'], ['Amazon.com <store@amazon.es>', 'amazon.es']]) {
+    const r = run(gmail({ from, ar: `dkim=pass header.i=@${d}; dmarc=pass header.from=${d}` }));
+    assert.deepEqual(ids(r), [], from);
+  }
+});
+
+test('the HELO literal is not taken as the sending IP', () => {
+  const hop = WS.parse.parseReceived('from [192.168.1.5] (host.sender.example. [198.51.100.7]) by mx.google.com with ESMTPS id abc; Thu, 17 Dec 2026 09:00:00 +0000');
+  assert.equal(hop.fromIp, '198.51.100.7');
+  assert.equal(hop.fromRdns, 'host.sender.example');
+});
+
+test('a HELO with a fake reverse DNS inside it is not trusted', () => {
+  const hop = WS.parse.parseReceived('from a(mail-sor-f41.google.com[209.85.220.41]) (attacker.example. [203.0.113.5]) by mx.google.com; Thu, 17 Dec 2026 09:00:00 +0000');
+  assert.equal(hop.fromRdns, 'attacker.example');
+  assert.equal(hop.fromTcpIp, '203.0.113.5');
+});
+
+test('a domain with thousands of labels does not slow the analysis', () => {
+  const t0 = Date.now();
+  run(gmail({ extra: ['Reply-To: x@' + 'b.'.repeat(15000) + 'com'] }));
+  assert.ok(Date.now() - t0 < 1500);
 });

@@ -18,7 +18,7 @@
       // iCloud writes one Authentication-Results per method, each with its own authserv-id.
       perMethod: { 'dmarc.icloud.com': 'dmarc', 'dkim-verifier.icloud.com': 'dkim', 'spf.icloud.com': 'spf' } },
     { id: 'proton', name: 'Proton Mail', authserv: /(^|\.)(protonmail\.ch|proton\.me|protonmail\.com)$/, host: /(^|\.)(protonmail\.ch|proton\.me|protonmail\.com)$/ },
-    { id: 'fastmail', name: 'Fastmail', authserv: /(^|\.)(messagingengine\.com|fastmail\.com)$/, host: /(^|\.)(messagingengine\.com|fastmail\.com)$/ },
+    { id: 'fastmail', name: 'Fastmail', authserv: /(^|\.)(messagingengine\.com|fastmail\.com)$/, host: /(^|\.)(messagingengine\.com|fastmail\.com|nyi\.internal)$|^sloti\w+$/ },
     { id: 'zoho', name: 'Zoho Mail', authserv: /(^|\.)zoho(mail)?\.(com|eu|in|jp|com\.au|com\.cn)$/, host: /(^|\.)zoho(mail)?\.(com|eu|in|jp|com\.au|com\.cn)$/ },
     { id: 'gmx', name: 'GMX / WEB.DE / mail.com', authserv: /(^|\.)(gmx\.(net|com|de)|web\.de|mail\.com|kundenserver\.de)$/, host: /(^|\.)(gmx\.(net|com|de)|web\.de|mail\.com|kundenserver\.de)$/ },
     { id: 'yandex', name: 'Yandex Mail', authserv: /(^|\.)yandex\.(ru|net|com)$/, host: /(^|\.)yandex\.(ru|net|com)$/ },
@@ -63,7 +63,7 @@
       // reverse DNS it looked up, or an address in its range. The HELO name ("from x") is
       // chosen by whoever connects, so it is never trusted.
       const internal = r => (!!r.fromRdns && profile.host.test(r.fromRdns)) ||
-        (!!profile.internalIp && !!r.fromIp && profile.internalIp.test(r.fromIp));
+        (!!profile.internalIp && !!r.fromTcpIp && profile.internalIp.test(r.fromTcpIp));
       const k = rec.findIndex(x => profile.host.test(x.r.byHost.toLowerCase()) && (x.r.fromHost || x.r.fromIp) && !internal(x.r));
       if (k !== -1) {
         ingress = rec[k];
@@ -200,9 +200,9 @@
     const msgIdF = P.first(fields, 'message-id');
     const dateF = P.first(fields, 'date');
     const subjectF = P.first(fields, 'subject');
-    const listContext = !!P.first(fields, 'list-id') || / via /i.test(shortName) ||
-      (sender && fromDomain && sender.domain && !D.sameOrg(sender.domain, fromDomain) && !!P.first(fields, 'list-unsubscribe')) ||
-      (auth.arc && auth.arc.result === 'pass');
+    // Only the provider's own ARC result counts as a sign of a list or a forward: List-Id,
+    // Sender or "via" in the name are written by the sender and can be forged.
+    const listContext = !!(auth.arc && auth.arc.result === 'pass');
 
     // ---- authentication ----
     const spfDomain = auth.spf ? (addrDomain(auth.spf.props['smtp.mailfrom']) || auth.spf.props['smtp.mailfrom'] || auth.spf.props['smtp.helo'] || '') : '';
@@ -234,8 +234,14 @@
     else if (!region.profile) provenance = 'unattributed';
     else provenance = options.source === 'provider' ? 'provider' : 'consistent';
 
+    // The domain the provider authenticated must be the one in the From we show.
+    if (auth.dmarc && dmarcDomain && fromDomain && !D.sameOrg(dmarcDomain, fromDomain)) {
+      add('from_auth_mismatch', 'danger', { authDomain: dmarcDomain, shown: fromDomain });
+      if (state === 'pass') state = 'unaligned';
+    }
     if (dm === 'fail') {
-      if (listContext) add('dmarc_fail_list', 'info', { domain: dmarcDomain });
+      // ARC can be sealed by anyone: with a strict policy it stays a warning.
+      if (listContext) add('dmarc_fail_list', strictPolicy ? 'warn' : 'info', { domain: dmarcDomain });
       else if (strictPolicy) add('dmarc_fail_policy', 'danger', { domain: dmarcDomain, policy: (policy || msAction).toUpperCase() });
       else add('dmarc_fail', 'warn', { domain: dmarcDomain });
     } else if (ca === 'fail' && state === 'fail') {
@@ -268,7 +274,9 @@
         const dn = /(?:^|[\s"'(<])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,})(?=$|[\s"')>:,])/i.exec(shortName);
         if (dn) {
           const cand = dn[1].toLowerCase();
-          if (D.knownTld(cand) && !D.sameOrg(cand, fromDomain)) add('display_name_domain', weakAuth ? 'danger' : 'warn', { shown: cand, real: fromDomain });
+          const own = cand.split('.')[0] === D.orgDomain(fromDomain).split('.')[0]; // amazon.com vs amazon.es
+          const product = dn[1] === dn[1].toUpperCase(); // ASP.NET, VB.NET
+          if (D.knownTld(cand) && !own && !product && !D.sameOrg(cand, fromDomain)) add('display_name_domain', weakAuth ? 'danger' : 'warn', { shown: cand, real: fromDomain });
         }
       }
     }

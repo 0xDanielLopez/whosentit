@@ -167,19 +167,23 @@
   function parseMailbox(part) {
     part = part.trim();
     if (!part) return null;
-    // Group syntax "Group: a@b, c@d;" is handled by the caller.
-    const lt = part.lastIndexOf('<');
-    const gt = part.lastIndexOf('>');
+    // Comments go first: "<...>" inside a comment is not the address (RFC 5322 3.4).
+    const sc = stripComments(part);
+    const text = sc.text;
+    let lt = -1, gt = -1, inQuote = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '\\') { i++; continue; }
+      if (c === '"') inQuote = !inQuote;
+      else if (!inQuote && c === '<') { lt = i; gt = -1; }
+      else if (!inQuote && c === '>' && lt !== -1 && gt === -1) gt = i;
+    }
     let name = '', address = '';
     if (lt !== -1 && gt > lt) {
-      address = part.slice(lt + 1, gt).trim();
-      const before = part.slice(0, lt);
-      const sc = stripComments(before);
-      name = unquote(sc.text) || '';
-      if (!name && sc.comments.length) name = sc.comments.join(' ');
+      address = text.slice(lt + 1, gt).trim();
+      name = unquote(text.slice(0, lt)) || sc.comments.join(' ');
     } else {
-      const sc = stripComments(part);
-      address = sc.text.trim();
+      address = text.trim();
       name = sc.comments.join(' ');
     }
     address = address.replace(/^mailto:/i, '').replace(/\s+/g, '');
@@ -269,7 +273,7 @@
   }
 
   function parseReceived(value) {
-    const res = { fromHost: '', fromIp: '', fromRdns: '', byHost: '', with: '', id: '', for: '', date: null, dateRaw: '', raw: value };
+    const res = { fromHost: '', fromIp: '', fromTcpIp: '', fromRdns: '', byHost: '', with: '', id: '', for: '', date: null, dateRaw: '', raw: value };
     const semi = value.lastIndexOf(';');
     let body = value;
     if (semi !== -1) {
@@ -314,12 +318,17 @@
     };
     const firstWord = s => (stripComments(s).text.trim().split(/\s+/)[0] || '').replace(/[;,]$/, '');
     if ('from' in positions) {
-      const ft = clauseText('from');
-      res.fromHost = firstWord(ft).replace(/^\[|\]$/g, '');
-      res.fromIp = findIp(ft);
-      const rd = /\(\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})\.?\s*\[/.exec(ft);
+      const ft = clauseText('from').trim();
+      // "from HELO (rdns [ip])": the HELO token is whatever the client claimed; the
+      // part after it is written by the receiving server (reverse DNS and peer address).
+      const sp = ft.search(/\s/);
+      const helo = sp === -1 ? ft : ft.slice(0, sp);
+      const seen = sp === -1 ? '' : ft.slice(sp);
+      res.fromHost = helo.replace(/^\[|\]$/g, '').replace(/[;,]$/, '');
+      res.fromTcpIp = findIp(seen);
+      const rd = /^\s*\(\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})\.?\s*\[/.exec(seen);
       if (rd) res.fromRdns = rd[1].toLowerCase();
-      if (!res.fromIp && isIpLiteral(res.fromHost)) res.fromIp = res.fromHost.replace(/^IPv6:/i, '');
+      res.fromIp = res.fromTcpIp || (isIpLiteral(res.fromHost) ? res.fromHost.replace(/^IPv6:/i, '') : '');
     }
     if ('by' in positions) res.byHost = firstWord(clauseText('by')).replace(/^\[|\]$/g, '');
     if ('with' in positions) res.with = firstWord(clauseText('with'));
@@ -341,7 +350,7 @@
     }
     const r = { method: m[1].toLowerCase(), result: m[3].toLowerCase(), props: {}, comment: sc.comments.join('; ') };
     const rest = m[4];
-    const kv = /([A-Za-z][\w.-]*)\s*=\s*("((?:[^"\\]|\\.)*)"|[^\s;]+)/g;
+    const kv = /([A-Za-z][\w.-]{0,63})\s*=\s*("((?:[^"\\]|\\.){0,1024})"|[^\s;]{1,1024})/g;
     let p;
     while ((p = kv.exec(rest))) {
       const key = p[1].toLowerCase();
@@ -382,7 +391,7 @@
     const sc = stripComments(value);
     const m = /^\s*([A-Za-z]+)/.exec(sc.text);
     const props = {};
-    const kv = /([A-Za-z][\w-]*)\s*=\s*("([^"]*)"|[^\s;]+)/g;
+    const kv = /([A-Za-z][\w-]{0,63})\s*=\s*("([^"]{0,1024})"|[^\s;]{1,1024})/g;
     let p;
     while ((p = kv.exec(sc.text))) props[p[1].toLowerCase()] = p[3] !== undefined ? p[3] : p[2];
     return { result: m ? m[1].toLowerCase() : '', props, comment: sc.comments.join('; ') };

@@ -87,12 +87,16 @@
     let d = toUnicode(String(domain || '').trim().replace(/\.$/, ''));
     if (!d || d.indexOf('.') === -1) return d;
     if (/^[0-9.]+$/.test(d) || d.indexOf(':') !== -1) return d; // IP literal
+    if (d.length > 253) return d; // not a valid host name; avoid long work on it
     const { rules, wild, except } = loadPsl();
     const labels = d.split('.');
     let suffixLen = 1; // default rule "*"
+    // Suffixes from the longest to the shortest, built by index (no re-joining).
+    const starts = [0];
+    for (let j = 0; j < d.length; j++) if (d[j] === '.') starts.push(j + 1);
     for (let i = 0; i < labels.length; i++) {
-      const cand = labels.slice(i).join('.');
-      const rest = labels.slice(i + 1).join('.');
+      const cand = d.slice(starts[i]);
+      const rest = i + 1 < labels.length ? d.slice(starts[i + 1]) : '';
       if (except.has(cand)) { suffixLen = labels.length - i - 1; break; }
       if (rules.has(cand) || (rest && wild.has(rest))) { suffixLen = labels.length - i; break; }
     }
