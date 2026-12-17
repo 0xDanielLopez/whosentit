@@ -302,8 +302,8 @@
       else if (diffH < -24 * 7) add('date_old', 'info', { days: Math.round(-diffH / 24) });
     }
     if (!msgIdF) add('msgid_missing', 'info', {});
-    const longField = fields.find(f => f.value.length > 32768);
-    if (longField) add('header_too_long', 'warn', { name: longField.name.slice(0, 60), kb: Math.round(longField.value.length / 1024) });
+    const longField = fields.find(f => f.size > 32768);
+    if (longField) add('header_too_long', 'warn', { name: longField.name.slice(0, 60), kb: Math.round(longField.size / 1024) });
 
     // ---- path (sender first) ----
     const hops = region.received.slice().reverse().map(x => ({
