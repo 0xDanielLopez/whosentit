@@ -26,7 +26,9 @@ Colours of the button:
 
 ## Install
 
-Not in the browser stores yet. To try it now:
+**Chrome, Edge or Brave:** [install it from the Chrome Web Store](https://chromewebstore.google.com/detail/who-sent-it-email-header/hpljlilhijldacenkflpibogeibkcbmc).
+
+It is not in the Firefox store yet. To run it from the code (Firefox, or the latest changes in any browser):
 
 1. Download the code (`Code > Download ZIP`) and unzip it, or clone the repo.
 2. Chrome, Edge or Brave: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the `src` folder.
