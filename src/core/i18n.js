@@ -261,7 +261,7 @@
       an_empty: 'No he encontrado cabeceras en ese texto.',
       an_how: 'Dónde ver las cabeceras',
       an_how_gmail: 'Gmail: menú ⋮ del correo › Mostrar original.',
-      an_how_outlook: 'Outlook: menú … › Ver › Ver detalles del mensaje.',
+      an_how_outlook: 'Outlook: menú … › Ver › Ver origen del mensaje (o Ver detalles del mensaje).',
       an_how_yahoo: 'Yahoo: menú … › Ver mensaje sin formato.',
       an_how_apple: 'Apple Mail: Visualización › Mensaje › Todas las cabeceras.',
       an_how_thunderbird: 'Thunderbird: Más › Ver código fuente.',
