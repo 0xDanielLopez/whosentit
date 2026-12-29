@@ -267,6 +267,36 @@ test('Microsoft DMARC fail with action=oreject is danger, and CAT:PHSH is a warn
   assert.ok(ids(r).includes('ms_verdict:warn'));
 });
 
+// The layout of a personal outlook.com mailbox: the last hop comes from the loopback address and the
+// results name "mx.microsoft.com 1".
+const OUTLOOK_COM = MS
+  .replace('(2603:10a6:20b:1::1) by DB9PR01MB5678', '(::1) by DB9PR01MB5678')
+  .replace('Authentication-Results: spf=', 'Authentication-Results: mx.microsoft.com 1; spf=');
+
+test('outlook.com: a loopback hop is internal, so the results below it are read', () => {
+  const fill = (dmarc, ca, reason) => OUTLOOK_COM.replace('%DMARC%', dmarc).replace('%CA%', ca).replace('%R%', reason).replace('%CAT%', 'NONE');
+  const good = WS.analyze(fill('pass action=none', 'pass', '100'), { source: 'pasted' });
+  assert.equal(good.provider.id, 'microsoft');
+  assert.equal(good.auth.state, 'pass');
+  assert.equal(good.auth.authservId, 'mx.microsoft.com');
+  assert.equal(good.sendingIp, '192.0.2.20');
+  assert.equal(good.level, 'ok');
+  const bad = WS.analyze(fill('fail action=oreject', 'fail', '000'), { source: 'pasted' });
+  assert.ok(ids(bad).includes('dmarc_fail_policy:danger'));
+});
+
+test('a HELO name that contains the loopback address does not make a hop internal', () => {
+  const forged = [
+    'Received: from x (::1) (192.0.2.66) by DU2PEPF0001.mail.protection.outlook.com (10.167.8.1) with Microsoft SMTP Server; Thu, 17 Dec 2026 09:12:03 +0000',
+    'Received: from y (192.0.2.67) by relay.example.com with ESMTP; Thu, 17 Dec 2026 09:12:02 +0000',
+    'Authentication-Results: mx.microsoft.com 1; spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass action=none header.from=example.org',
+    'From: Alice <alice@example.org>', 'Date: Thu, 17 Dec 2026 09:12:00 +0000', 'Message-ID: <f@example.org>', '', 'b',
+  ].join('\r\n');
+  const r = WS.analyze(forged, { source: 'pasted' });
+  assert.equal(r.auth.dmarc, null); // written below the entry hop: the sender's own claim
+  assert.notEqual(r.level, 'ok');
+});
+
 test('headers from an unknown receiver are unattributed and never green', () => {
   const raw = [
     'Received: from mail.example.org (mail.example.org [192.0.2.10]) by mx.small-isp.example with ESMTP; Thu, 17 Dec 2026 09:12:03 +0000',

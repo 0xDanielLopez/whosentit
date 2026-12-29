@@ -11,8 +11,9 @@
   const PROFILES = [
     { id: 'google', name: 'Gmail', authserv: /^(mx\.google\.com|google\.com|gmail\.com)$/, host: /(^|\.)(google\.com|gmail\.com|googlemail\.com)$/ },
     { id: 'microsoft', name: 'Outlook / Microsoft 365', authserv: /(^|\.)(outlook\.com|microsoft\.com|office365\.com|hotmail\.com)$/, host: /(^|\.)(outlook\.com|office365\.com|microsoft\.com|hotmail\.com|exchangelabs\.com)$/, bareAuth: true,
-      // Microsoft's own hops show no reverse DNS, only addresses from its IPv6 range.
-      internalIp: /^2603:10[0-9a-f]{2}:/i },
+      // Microsoft's own hops show no reverse DNS, only addresses from its IPv6 range, or the
+      // loopback address when a server hands the email to its own mailbox store (outlook.com).
+      internalIp: /^(2603:10[0-9a-f]{2}:|::1$)/i },
     { id: 'yahoo', name: 'Yahoo / AOL', authserv: /(^|\.)(yahoo\.com|yahoo\.net|yahoodns\.net|aol\.com)$/, host: /(^|\.)(yahoo\.com|yahoo\.net|yahoodns\.net|aol\.com)$/ },
     { id: 'apple', name: 'iCloud', authserv: /(^|\.)(icloud\.com|me\.com|apple\.com)$/, host: /(^|\.)(icloud\.com|me\.com|apple\.com)$/,
       // iCloud writes one Authentication-Results per method, each with its own authserv-id.
